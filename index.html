@@ -1589,13 +1589,20 @@
 
 <script>
 // =====================================================================
-// REGGIE'S TRACKER v5.1: movies, TV Shows and anime.
+// REGGIE'S TRACKER v5.2: movies, TV Shows and anime.
 // Single drop-in HTML file. 100% compatible with existing localStorage,
 // Firebase Realtime Database (reggie_tracker), and Marvel tracker sync.
 // =====================================================================
 
-const APP_VERSION = '5.1';
+const APP_VERSION = '5.2';
 const APP_UPDATES = [
+  { version: '5.2', date: 'Dec 30, 2026', title: 'Wrapped, Franchises, Four Favorites, Goals And Spoiler Shield', changes: [
+    "Year In Review Wrapped in Stats: hours, top rated, how often you and Meghan agree, most rewatched, streak — with a Share button.",
+    "Franchise Completion: MCU, X-Men, Dexter and more, with progress bars and what is still to watch.",
+    "Four Favorites on Home — yours and Meghan's, tap to pin and swap anytime.",
+    "Goals And Challenges: set a yearly watch goal and track pace like your sales board.",
+    "Spoiler Shield: blur synopses and upcoming episode names until you tap. Toggle in Stats."
+  ] },
   { version: '5.1', date: 'Dec 30, 2026', title: 'Custom Lists, Watch Diary, Tags And My Services', changes: [
     "Custom Lists And Collections: Date Night With Bubba, MCU In Order, Comfort Rewatches. Progress percent as you watch, ranked or unranked, add from any title with the Lists button.",
     "Dated Watch Diary: episodes and movies log themselves with date, where, and who with. Edit any entry, or log something manually.",
@@ -3412,7 +3419,7 @@ function renderWatchlist() {
             </div>
             <div class="row-meta">
               <span>${kindLabel(i)}</span>
-              <span class="meta-pill release">${esc(x.label)}</span>
+              <span class="meta-pill release">${esc(typeof shieldLabel === 'function' ? shieldLabel(x.label) : x.label)}</span>
               ${compactWorldPills(i)}
             </div>
             <div class="row-actions">
@@ -5686,7 +5693,7 @@ function renderDetail() {
         <button class="btn block" ${dis} onclick="addFromDetail('watched')">Already watched</button>
         <button class="btn block" ${dis} onclick="planTitle('${id}')">Plan A Night</button>
       </div>
-      ${e.desc ? `<p class="note" style="color:var(--text);margin:16px 0 0">${esc(e.desc)}</p>` : ''}
+      ${typeof spoilerDesc === 'function' ? spoilerDesc(e, item) : (e.desc ? `<p class="note">${esc(e.desc)}</p>` : '')}
       ${match}
       <div class="section">${ratingWidget('detail', 'my', null, 0, 'Seen it? Rate it to add it')}</div>
       ${extraDetailHtml(e, null)}
@@ -5755,7 +5762,7 @@ function renderDetail() {
       </div>`;
   }
   html += `
-    ${e.desc ? `<p class="note" style="color:var(--text);margin:16px 0 0">${esc(e.desc)}</p>` : ''}
+    ${typeof spoilerDesc === 'function' ? spoilerDesc(e, item) : (e.desc ? `<p class="note">${esc(e.desc)}</p>` : '')}
     ${match}
     <div class="sec-title"><span>Ratings</span><span class="note" style="color:#4ade80;font-weight:700">✓ Saves Automatically</span></div>
     ${nSeasons
@@ -7956,6 +7963,151 @@ function renderListsReal() {
     <h2 class="row-head">📖 Watch Diary</h2>
     <div style="margin-bottom:10px"><button class="btn small gold-soft" onclick="addDiaryManual()">+ Log Something Manually</button></div>
     <div class="rows">${diaryHtml(80)}</div>`;
+}
+
+
+// ================= v5.2: WRAPPED, FRANCHISE, FAVORITES, GOALS, SPOILER SHIELD =================
+function favoritesHtml() {
+  const fav = extras().favorites;
+  const row = (who, label) => {
+    const ids = fav[who] || [];
+    const slots = [0, 1, 2, 3].map(n => {
+      const i = items.find(x => x.id === ids[n]);
+      return i
+        ? `<div class="continue-card" onclick="openDetail('${esc(i.id)}')"><div class="poster">${posterImg(i, true)}</div><div class="continue-title">${esc(i.title)}</div><div class="continue-sub">${isNum(who === 'meg' ? i.meghan : i.my) ? fmt(who === 'meg' ? i.meghan : i.my) : ''}</div><button class="btn xs" onclick="event.stopPropagation();pickFavorite('${who}',${n})">Change</button></div>`
+        : `<button class="card" style="min-height:150px;display:grid;place-items:center" onclick="pickFavorite('${who}',${n})"><span class="note">+ Pick Favorite</span></button>`;
+    }).join('');
+    return `<h2 class="row-head">${label} Four Favorites</h2><div class="fav-row">${slots}</div>`;
+  };
+  return row('me', '⭐ My') + row('meg', "💛 Meghan's");
+}
+function pickFavorite(who, slot) {
+  if (guard()) return;
+  const pool = items.filter(i => i.status === 'watched').sort((a, b) => (b.my || 0) - (a.my || 0)).slice(0, 40);
+  openSheet(sheetHead('Pick A Favorite') + (pool.length
+    ? pool.map(i => `<button class="list-line" onclick="setFavorite('${who}',${slot},'${esc(i.id)}')"><span class="line-left"><img class="mini-thumb" src="${esc(posterUrl(i))}" alt=""><span class="line-text">${esc(i.title)} <span class="note">${i.year || ''}</span></span></span><b>${isNum(i.my) ? fmt(i.my) : ''}</b></button>`).join('')
+    : '<p class="note">Watch and rate something first, then pin it here.</p>'));
+}
+function setFavorite(who, slot, id) {
+  const fav = extras().favorites[who];
+  while (fav.length < 4) fav.push('');
+  fav[slot] = id;
+  extras().favorites[who] = fav.slice(0, 4);
+  saveExtras(); closeSheet(); renderAll(); toast('Favorite Pinned ⭐');
+}
+// ---- Goals ----
+function goalProgress() {
+  const g = extras().goal;
+  const year = g.year || new Date().getFullYear();
+  const watchedThisYear = items.filter(i => i.status === 'watched' && i.watchedOn && i.watchedOn.slice(0, 4) === String(year)).length
+    + extras().diary.filter(d => d.date.slice(0, 4) === String(year) && d.kind === 'Movie').length * 0;
+  const dayOfYear = Math.floor((Date.now() - new Date(year, 0, 1)) / 86400000) + 1;
+  const expected = g.target ? Math.round(g.target * Math.min(1, dayOfYear / 365)) : 0;
+  return { year, target: g.target, done: watchedThisYear, expected, pace: !g.target ? '' : watchedThisYear >= expected ? 'On Track 🔥' : 'Behind Pace — ' + (expected - watchedThisYear) + ' To Catch Up' };
+}
+function goalStripHtml() {
+  const g = goalProgress();
+  if (!g.target) return `<div class="card" style="margin-top:12px"><b>🎯 Set A ${g.year} Goal</b><p class="note" style="margin:6px 0 10px">Like your pace board at work: pick a number, watch the pace.</p><button class="btn gold-soft small" onclick="setGoal()">Set My Goal</button></div>`;
+  const pct = Math.min(100, Math.round(g.done / g.target * 100));
+  return `<div class="card" style="margin-top:12px"><div style="display:flex;justify-content:space-between"><b>🎯 ${g.year} Goal: ${g.done} Of ${g.target} Watched</b><b>${pct}%</b></div>
+    <div class="progress-track" style="margin:10px 0"><i style="width:${pct}%"></i></div>
+    <div class="note">${g.pace} · Expected ${g.expected} By Now</div>
+    <button class="btn xs" style="margin-top:8px" onclick="setGoal()">Change Goal</button></div>`;
+}
+function setGoal() {
+  if (guard()) return;
+  const year = new Date().getFullYear();
+  const v = prompt('How Many Titles Do You Want To Watch In ' + year + '?', String(extras().goal.target || 50));
+  if (v === null) return;
+  const n = Math.max(0, Math.min(9999, parseInt(v, 10) || 0));
+  extras().goal = { year, target: n };
+  saveExtras(); renderAll(); toast(n ? 'Goal Set: ' + n + ' In ' + year + ' 🎯' : 'Goal Cleared');
+}
+// ---- Franchise Completion ----
+const FRANCHISES = [
+  ['Marvel / MCU', i => i.marvel || /avengers|iron man|thor|hulk|captain america|guardians of the galaxy|black panther|doctor strange|ant-man|spider-man|deadpool|wolverine|x-men/i.test(i.title)],
+  ['X-Men', i => /x-men|\bx2\b|last stand|days of future past|apocalypse|dark phoenix|first class|wolverine|logan|deadpool|new mutants|legion|gifted/i.test(i.title)],
+  ['Dexter Universe', i => /dexter/i.test(i.title)],
+  ['Harry Potter / Wizarding World', i => /harry potter|fantastic beasts/i.test(i.title)],
+  ['Batman / DC', i => /batman|dark knight|joker|superman|wonder woman|aquaman|justice league|shazam|flash/i.test(i.title)],
+  ['Star Wars', i => /star wars|mandalorian|ahsoka|andor|obi-wan|boba fett/i.test(i.title)],
+  ['Fast Saga', i => /fast (and|&) furious|fast x|hobbs/i.test(i.title)],
+  ['John Wick', i => /john wick|ballerina|continental/i.test(i.title)]
+];
+function franchiseStats() {
+  return FRANCHISES.map(([name, test]) => {
+    const all = items.filter(test);
+    const done = all.filter(i => i.status === 'watched');
+    const missing = all.filter(i => i.status !== 'watched');
+    return { name, total: all.length, done: done.length, pct: all.length ? Math.round(done.length / all.length * 100) : 0, missing };
+  }).filter(f => f.total >= 2).sort((a, b) => b.total - a.total);
+}
+function franchiseHtml() {
+  const list = franchiseStats();
+  if (!list.length) return '';
+  return `<h2 class="row-head">🏆 Franchise Completion</h2><div class="cards">${list.map(f => `<div class="card">
+    <div style="display:flex;justify-content:space-between"><h3 style="margin:0">${esc(f.name)}</h3><b>${f.done}/${f.total} · ${f.pct}%</b></div>
+    <div class="progress-track" style="margin:10px 0"><i style="width:${f.pct}%"></i></div>
+    ${f.missing.length ? `<p class="note" style="margin:0">Still To Watch: ${f.missing.slice(0, 6).map(i => esc(i.title)).join(', ')}${f.missing.length > 6 ? '…' : ''}</p>` : '<p class="note" style="margin:0">Complete! 🏆</p>'}
+  </div>`).join('')}</div>`;
+}
+// ---- Wrapped ----
+function wrappedData(year) {
+  year = year || new Date().getFullYear();
+  const watched = items.filter(i => i.status === 'watched' && i.watchedOn && i.watchedOn.slice(0, 4) === String(year));
+  const diary = extras().diary.filter(d => d.date.slice(0, 4) === String(year));
+  const rated = items.filter(i => isNum(i.my)).sort((a, b) => b.my - a.my);
+  const both = items.filter(i => isNum(i.my) && isNum(i.meghan));
+  const agree = both.length ? Math.round(both.filter(i => Math.abs(i.my - i.meghan) <= 0.5).length / both.length * 100) : null;
+  const rewatched = items.filter(i => watchCountOf(i) > 1).sort((a, b) => watchCountOf(b) - watchCountOf(a))[0] || null;
+  const t = timeInvested();
+  return { year, watchedCount: watched.length, diaryCount: diary.length, top: rated.slice(0, 5), agree, bothCount: both.length,
+    rewatched, hours: Math.round(t.totalMin / 60), streak: watchStreak(),
+    first: watched.slice().sort((a, b) => a.watchedOn.localeCompare(b.watchedOn))[0] || null,
+    last: watched.slice().sort((a, b) => b.watchedOn.localeCompare(a.watchedOn))[0] || null };
+}
+function wrappedHtml() {
+  const w = wrappedData();
+  const card = (title, big, sub) => `<div class="wrap-card"><div class="note">${title}</div><div style="font-size:34px;font-weight:900;margin:6px 0">${big}</div><div class="note">${sub}</div></div>`;
+  return `<h2 class="row-head">🎁 ${w.year} Year In Review</h2>
+    ${card('Hours Invested All Time', w.hours.toLocaleString() + ' Hours', w.watchedCount + ' Titles Watched In ' + w.year + ' · ' + w.diaryCount + ' Diary Entries')}
+    ${w.top.length ? card('Your Top Rated', esc(w.top[0].title) + ' · ' + fmt(w.top[0].my), w.top.slice(1).map(i => esc(i.title) + ' ' + fmt(i.my)).join(' · ')) : ''}
+    ${w.agree !== null ? card('You And Meghan Agree', w.agree + '% Of The Time', 'Within Half A Point On ' + w.bothCount + ' Titles You Both Rated') : ''}
+    ${w.rewatched ? card('Most Rewatched', esc(w.rewatched.title), 'Watched ' + watchCountOf(w.rewatched) + '×') : ''}
+    ${card('Watch Streak', w.streak + ' Day' + (w.streak === 1 ? '' : 's'), (w.first ? 'First Of The Year: ' + esc(w.first.title) : '') + (w.last ? ' · Latest: ' + esc(w.last.title) : ''))}
+    <button class="btn gold-soft" onclick="shareWrapped()">📤 Share My Wrapped</button>`;
+}
+function shareWrapped() {
+  const w = wrappedData();
+  const text = `🎬 My ${w.year} Wrapped: ${w.hours.toLocaleString()} hours invested, ${w.watchedCount} titles watched this year${w.top.length ? ', top rated ' + w.top[0].title + ' (' + fmt(w.top[0].my) + ')' : ''}${w.agree !== null ? ', Meghan and I agree ' + w.agree + '% of the time' : ''}. From Reggie's Tracker.`;
+  if (navigator.share) navigator.share({ title: 'My Wrapped', text }).catch(() => {});
+  else if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => toast('Wrapped Copied — Paste It Anywhere ✓'));
+  else prompt('Copy Your Wrapped:', text);
+}
+// ---- Spoiler Shield ----
+function toggleSpoilerShield() {
+  extras().spoilerShield = !extras().spoilerShield;
+  saveExtras(); renderAll();
+  toast(extras().spoilerShield ? '🛡 Spoiler Shield On — Synopses And Episode Names Blur Until Tapped' : 'Spoiler Shield Off');
+}
+function spoilerDesc(e, item) {
+  if (!e.desc) return '';
+  const watched = item && item.status === 'watched' && !isRewatching(item);
+  if (extras().spoilerShield && !watched) {
+    return `<p class="note" style="color:var(--text);margin:16px 0 0"><span class="spoiler-blur" title="Tap To Reveal" onclick="this.classList.remove('spoiler-blur')">${esc(e.desc)}</span> <span class="note">(Spoiler Shield — Tap To Reveal)</span></p>`;
+  }
+  return `<p class="note" style="color:var(--text);margin:16px 0 0">${esc(e.desc)}</p>`;
+}
+function shieldLabel(label) {
+  if (!extras().spoilerShield) return label;
+  return label.replace(/ · [^·]+$/, m => /Season|Finale|Premiere|Theaters|TBA|Expected|Drop/.test(m) ? m : ' · 🛡 Hidden By Spoiler Shield');
+}
+function statsExtras2() {
+  return wrappedHtml() + franchiseHtml() +
+    `<h2 class="row-head">🎯 Goal And Spoiler Shield</h2>${goalStripHtml()}
+     <div class="card" style="margin-top:12px"><b>🛡 Spoiler Shield: ${extras().spoilerShield ? 'On' : 'Off'}</b>
+     <p class="note" style="margin:6px 0 10px">Blurs synopses and upcoming episode names for things you have not watched yet. Tap to reveal.</p>
+     <button class="btn small ${extras().spoilerShield ? 'primary' : ''}" onclick="toggleSpoilerShield()">${extras().spoilerShield ? 'Turn Spoiler Shield Off' : 'Turn Spoiler Shield On'}</button></div>`;
 }
 
 // ---------------------------------------------------------------- START
