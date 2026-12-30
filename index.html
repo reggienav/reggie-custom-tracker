@@ -1592,13 +1592,17 @@
 
 <script>
 // =====================================================================
-// REGGIE'S TRACKER v4.7: movies, TV Shows and anime.
+// REGGIE'S TRACKER v4.8: movies, TV Shows and anime.
 // Single drop-in HTML file. 100% compatible with existing localStorage,
 // Firebase Realtime Database (reggie_tracker), and Marvel tracker sync.
 // =====================================================================
 
-const APP_VERSION = '4.7';
+const APP_VERSION = '4.8';
 const APP_UPDATES = [
+  { version: '4.8', date: 'Dec 30, 2026', title: 'Watched Before Can Go To None, Stale-Tab Guard', changes: [
+    "The Watched Before minus button always goes down to 0 (None) — never stuck at 1. Setting None on a show marked Rewatching turns it back into plain Watching, keeps your episode spot, and removes the Watched Before badge.",
+    "If another tab saves newer data, this tab shows a Refresh banner and stops saving, so old tabs can't overwrite your fixes."
+  ] },
   { version: '4.7', date: 'Dec 30, 2026', title: 'Planner Episode Picker And Start Now', changes: [
     "Planning a night: pick a season, then tap the exact episode from the real episode list — name, length, and air date shown, your Next Up episode highlighted.",
     "New Start Now button sets the plan to the current time, boom, and shows what time you will be done based on everything selected.",
@@ -2192,8 +2196,41 @@ function ensureSaved(id, status) {
 }
 
 // ---------------------------------------------------------------- saving
-function saveLocal() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(items)); } catch (e) { toast('This browser is out of storage. Download a backup from the Menu.'); } }
-function persist() { dataVersion++; saveLocal(); scheduleCloudPush(); }
+let staleTab = false;
+let lastLocalWrite = null;
+function markStaleTab() {
+  if (staleTab) return;
+  staleTab = true;
+  try {
+    let b = document.getElementById('staleBanner');
+    if (!b && document.body) {
+      b = document.createElement('div');
+      b.id = 'staleBanner';
+      b.setAttribute('role', 'alert');
+      b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:9999;background:#b45309;color:#fff;padding:12px 16px;text-align:center;font-weight:700;box-shadow:0 2px 12px rgba(0,0,0,.5)';
+      document.body.appendChild(b);
+    }
+    if (b) b.innerHTML = '⚠️ Newer Version Saved In Another Tab — Refresh This Tab To Keep Editing <button class="btn xs" style="margin-left:10px" onclick="location.reload()">Refresh Now</button>';
+  } catch (e) {}
+  toast('Newer Version Saved In Another Tab — Refresh');
+}
+function onExternalSave(key, newValue) {
+  if (key === STORAGE_KEY && newValue && newValue !== lastLocalWrite) markStaleTab();
+}
+try {
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('storage', e => { if (e) onExternalSave(e.key, e.newValue); });
+  }
+} catch (e) {}
+function saveLocal() {
+  const payload = JSON.stringify(items);
+  lastLocalWrite = payload;
+  try { localStorage.setItem(STORAGE_KEY, payload); } catch (e) { toast('This browser is out of storage. Download a backup from the Menu.'); }
+}
+function persist() {
+  if (staleTab) { markStaleTab(); return; }
+  dataVersion++; saveLocal(); scheduleCloudPush();
+}
 function savePrefs() {
   try {
     localStorage.setItem(PREFS_KEY, JSON.stringify({
@@ -3678,13 +3715,22 @@ function setWatchCount(id, val) {
   const item = items.find(i => i.id === id);
   if (!item) return;
   const n = Math.max(0, Math.min(999, Math.round(Number(val) || 0)));
-  if (n === watchCountOf(item) && item.watchCount === n) return;
-  beginChange(n ? `Set ${item.title} Watched Count To ${n}×` : `Set ${item.title} Watched Count To None`, 'watch', item.id);
+  if (n === watchCountOf(item) && item.watchCount === n && !(n === 0 && isRewatching(item))) return;
+  const wasRewatching = isRewatching(item);
+  beginChange(n ? `Set ${item.title} Watched Count To ${n}×`
+    : (wasRewatching ? `Set ${item.title} Watched Count To None — No Longer A Rewatch` : `Set ${item.title} Watched Count To None`), 'watch', item.id);
   item.watchCount = n;
+  if (n === 0 && wasRewatching) {
+    // Never watched before: plain Watching, episode spot kept (no S1E1 reset).
+    item.rewatching = false;
+    item.status = 'watching';
+    item.waiting = false;
+  }
   persist(); renderAll();
   if (detailId === id) renderDetail();
   if (quickRateId === id) renderQuickRate();
-  toast(n ? `✓ "${item.title}" Watched ${n}×` : `✓ "${item.title}" Watched Before: None`);
+  toast(n ? `✓ "${item.title}" Watched ${n}×`
+    : (wasRewatching ? `✓ "${item.title}" — Watched Before: None, Just Watching Now` : `✓ "${item.title}" Watched Before: None`));
 }
 function stepWatchCount(id, delta) {
   const item = items.find(i => i.id === id);
@@ -3696,7 +3742,7 @@ function watchCountBlock(item, dis) {
   const label = (isRewatching(item) || item.status === 'watching') ? '✓ Watched Before' : '✓ Times Watched';
   return `<div style="display:flex;gap:6px;align-items:center;margin-top:10px;flex-wrap:wrap">
     <span class="label" style="margin:0">${label}</span>
-    <button class="btn xs" ${dis} onclick="stepWatchCount('${esc(item.id)}', -1)" aria-label="One Less Time">−</button>
+    <button class="btn xs" ${dis} onclick="stepWatchCount('${esc(item.id)}', -1)" aria-label="One Less Time" title="Down To 0 (None)">−</button>
     <input class="field" style="width:64px;text-align:center" type="number" inputmode="numeric" min="0" max="999" value="${n}" ${dis}
       onchange="setWatchCount('${esc(item.id)}', this.value)" onkeydown="if(event.key==='Enter'){this.blur();}" aria-label="Times Watched">
     <span class="note" style="font-weight:700">×</span>
