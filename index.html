@@ -1563,13 +1563,17 @@
 
 <script>
 // =====================================================================
-// REGGIE'S TRACKER v3.6: movies, TV shows and anime.
+// REGGIE'S TRACKER v3.7: movies, TV shows and anime.
 // Single drop-in HTML file. 100% compatible with existing localStorage,
 // Firebase Realtime Database (reggie_tracker), and Marvel tracker sync.
 // =====================================================================
 
-const APP_VERSION = '3.6';
+const APP_VERSION = '3.7';
 const APP_UPDATES = [
+  { version: '3.7', date: 'Dec 30, 2026', title: 'Pause position: minutes left on any show or movie', changes: [
+    "Paused mid-episode or mid-movie? Save the minutes left in Details and the Watching card shows it, like Next up S7 E14 · 17 min left.",
+    "Moving to the next episode or finishing clears the pause automatically."
+  ] },
   { version: '3.6', date: 'Dec 30, 2026', title: 'Rewatching: watched and watching at the same time', changes: [
     "Tap Rewatch on anything you already watched: it stays in Watched with your rating, and also shows in Watching with your episode progress, so a rewatch with Meghan is tracked like a first watch for her.",
     "The tracker counts your watches: Watched 2x, 3x and so on. Finishing a rewatch (or rating the final finale) logs another watch automatically.",
@@ -1849,6 +1853,7 @@ function normalizeItem(raw) {
     finalSeason: Math.max(0, Math.min(200, Number(raw.finalSeason) || 0)),
     rewatching: Boolean(raw.rewatching),
     watchCount: Math.max(0, Math.min(999, Number(raw.watchCount) || 0)),
+    resumeMinLeft: Math.max(0, Math.min(9999, Number(raw.resumeMinLeft) || 0)),
     startedOn: /^\d{4}-\d{2}-\d{2}$/.test(raw.startedOn || '') ? raw.startedOn : '',
     watchedOn: /^\d{4}-\d{2}-\d{2}$/.test(raw.watchedOn || '') ? raw.watchedOn : '',
     notes: raw.notes ? String(raw.notes) : '',
@@ -1964,6 +1969,7 @@ function nextUpLine(i) {
   if (i.nextEpSeason === curS && i.nextEpNumber === curE && i.nextEpDate && i.nextEpDate >= today()) {
     line += ' · drops ' + fmtDateNice(i.nextEpDate, true);
   }
+  if (i.resumeMinLeft) line += ' · ⏸ ' + i.resumeMinLeft + ' min left';
   return line;
 }
 function upcomingEntries() {
@@ -2629,6 +2635,7 @@ function finishWatching(id) {
 
 // Move Next up past a finished episode. Returns a note when the season ends.
 function advancePastEpisode(item, season, episode) {
+  item.resumeMinLeft = 0;
   const total = epCountOf(item, season);
   if (total && episode >= total) {
     const ended = /ended|canceled|cancelled/i.test(item.showStatus || '');
@@ -3230,7 +3237,7 @@ function renderLocalSearchMatches(q) {
   const hits = items.filter(i => i.title.toLowerCase().indexOf(term) !== -1).slice(0, 4);
   if (!hits.length) { box.classList.add('hidden'); return; }
   box.classList.remove('hidden');
-  const statusLabel = i => i.status === 'watching' ? (i.waiting ? `⏳ Waiting on S${i.curSeason || '?'}` : `▶ Watching${i.type === 'TV' && i.curSeason ? ` S${i.curSeason}·E${i.curEpisode || 1}` : ''}`) : (i.status === 'watched' ? `✓ Watched${isNum(i.my) ? ' · ' + fmt(i.my) : ''}` : 'Want to Watch');
+  const statusLabel = i => isRewatching(i) ? `🔁 Rewatching${i.type === 'TV' && i.curSeason ? ` S${i.curSeason}·E${i.curEpisode || 1}` : ''}${i.resumeMinLeft ? ' · ⏸ ' + i.resumeMinLeft + ' min left' : ''}` : (i.status === 'watching' ? (i.waiting ? `⏳ Waiting on S${i.curSeason || '?'}` : `▶ Watching${i.type === 'TV' && i.curSeason ? ` S${i.curSeason}·E${i.curEpisode || 1}` : ''}${i.resumeMinLeft ? ' · ⏸ ' + i.resumeMinLeft + ' min left' : ''}`) : (i.status === 'watched' ? `✓ Watched${isNum(i.my) ? ' · ' + fmt(i.my) : ''}${watchCountOf(i) > 1 ? ' · ' + watchCountOf(i) + '×' : ''}` : 'Want to Watch'));
   box.innerHTML = `
     <span class="label" style="margin-bottom:4px">Already in your tracker</span>
     ${hits.map((i, idx) => `
@@ -3430,6 +3437,27 @@ function versusLine(item) {
 }
 
 
+function setResume(id, val) {
+  if (guard()) return;
+  const item = items.find(i => i.id === id);
+  if (!item) return;
+  const n = Math.max(0, Math.min(9999, Math.round(Number(val) || 0)));
+  if (n === (item.resumeMinLeft || 0)) return;
+  beginChange(n ? `Paused ${item.title} with ${n} min left` : `Cleared pause position on ${item.title}`, 'progress', item.id);
+  item.resumeMinLeft = n;
+  persist(); renderAll();
+  if (detailId === id) renderDetail();
+  toast(n ? `⏸ Saved: ${n} min left on "${item.title}"` : 'Pause position cleared');
+}
+function resumeBlock(item, dis) {
+  return `<div style="display:flex;gap:6px;align-items:center;margin-top:10px;flex-wrap:wrap">
+    <span class="label" style="margin:0">⏸ Paused at</span>
+    <input class="field" style="width:90px" type="number" inputmode="numeric" min="0" max="9999" placeholder="Min left" value="${item.resumeMinLeft || ''}" ${dis}
+      onchange="setResume('${esc(item.id)}', this.value)" onkeydown="if(event.key==='Enter'){this.blur();}" aria-label="Minutes left">
+    <span class="note">min left${item.resumeMinLeft ? ' · saved ✓' : ' — type it and it saves'}</span>
+    ${item.resumeMinLeft ? `<button class="btn xs" ${dis} onclick="setResume('${esc(item.id)}', 0)">Clear</button>` : ''}
+  </div>`;
+}
 function startRewatch(id) {
   if (guard()) return;
   const item = items.find(i => i.id === id);
@@ -5207,6 +5235,14 @@ function renderDetail() {
           <div><span class="label">Season</span><input class="field" style="width:100%" type="number" inputmode="numeric" min="1" max="200" value="${item.curSeason || 1}" ${dis} onchange="setProgressField('${id}','curSeason',this.value)"></div>
           <div><span class="label">Episode</span><input class="field" style="width:100%" type="number" inputmode="numeric" min="1" max="9999" value="${item.curEpisode || 1}" ${dis} onchange="setProgressField('${id}','curEpisode',this.value)"></div>
         </div>
+        ${resumeBlock(item, dis)}
+      </div>`;
+  }
+  if (watching && item.type === 'Movie') {
+    html += `
+      <div class="section panel">
+        <b style="color:var(--accent-text)">${isRewatching(item) ? '🔁 Rewatching' : '▶ Watching'}${item.resumeMinLeft ? ' · ⏸ ' + item.resumeMinLeft + ' min left' : ''}</b>
+        ${resumeBlock(item, dis)}
       </div>`;
   }
   html += `
