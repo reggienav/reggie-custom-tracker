@@ -1373,6 +1373,22 @@
   .layout-panel{margin:12px 0}
   .layout-tab-row{display:flex;align-items:center;gap:6px;padding:6px 0}
   .layout-tab-row span{flex:1;font-weight:600}
+  /* v5.5: compact Home banners + tighter Home spacing */
+  .slim-banner{display:flex;align-items:center;gap:10px;margin-top:8px;padding:9px 12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow-sm)}
+  .slim-banner .slim-ic{font-size:18px;line-height:1;flex-shrink:0}
+  .slim-banner .slim-tx{flex:1;min-width:0;font-size:13px;line-height:1.35}
+  .slim-banner .slim-tx b{font-size:13.5px}
+  .slim-banner .slim-tx .note{font-size:12.5px}
+  .slim-banner .btn{flex-shrink:0;white-space:nowrap}
+  .slim-banner.goal-set{flex-direction:column;align-items:stretch;gap:7px}
+  .slim-banner .slim-row{display:flex;align-items:center;gap:10px}
+  .slim-banner .progress-track{height:6px}
+  #homeBody .view-head{margin:12px 0 10px}
+  #homeBody h2.row-head{margin:16px 0 8px}
+  #homeBody .stats-hero{margin-bottom:2px;gap:8px}
+  #homeBody .stat-tile{padding:10px 12px}
+  #homeBody .scroller{padding-bottom:8px}
+  #homeBody .layout-edit-bar{margin:10px 0 4px}
 </style>
 </head>
 <body>
@@ -1595,13 +1611,18 @@
 
 <script>
 // =====================================================================
-// REGGIE'S TRACKER v5.4: movies, TV Shows and anime.
+// REGGIE'S TRACKER v5.5: movies, TV Shows and anime.
 // Single drop-in HTML file. 100% compatible with existing localStorage,
 // Firebase Realtime Database (reggie_tracker), and Marvel tracker sync.
 // =====================================================================
 
-const APP_VERSION = '5.4';
+const APP_VERSION = '5.5';
 const APP_UPDATES = [
+  { version: '5.5', date: 'Dec 30, 2026', title: 'Compact Home Cards, Tighter Spacing', changes: [
+    "Set A Goal and Backup Reminder are now slim one-row banners — icon, short text, and button side by side — instead of giant full-width blocks.",
+    "Home spacing tightened throughout, so Continue Watching and For You Picks sit higher on the screen with less empty padding.",
+    "Edit Layout still moves and hides every section exactly like before."
+  ] },
   { version: '5.4', date: 'Dec 30, 2026', title: 'Your Layout, Your Way — Plus Watched Library Start Screen', changes: [
     "Tap Edit Layout on Home and move any section up or down — put For You Picks right at the top if you want. Hide sections you do not use, show them again anytime.",
     "Reorder the main tabs too, and pick your Start Screen. The tracker now opens on your Watched Library by default.",
@@ -7873,7 +7894,7 @@ function renderHome() {
     forYou.rows.forEach(r => r.ids.forEach(id => { const c = candidates[id]; if (c && !seen[id] && !findSaved(c) && settings.hidden.indexOf(id) === -1) { seen[id] = 1; picks.push(c); } }));
     if (picks.length) forYouHtml = `<h2 class="row-head">For You Picks</h2><div class="scroller">${picks.slice(0, 12).map(c => homeCard(c, (c.year || '') + ' · ' + kindLabel(c))).join('')}</div><button class="btn small" onclick="setTab('foryou')">See All For You Picks</button>`;
   }
-  if (!forYouHtml) forYouHtml = `<h2 class="row-head">For You</h2><div class="card"><p class="note" style="margin:0 0 10px">Picks based on what you watched and how you rated it.</p><button class="btn gold-soft small" onclick="setTab('foryou')">Open For You</button></div>`;
+  if (!forYouHtml) forYouHtml = `<h2 class="row-head">For You</h2><div class="slim-banner" style="margin-top:0"><span class="slim-ic">⭐</span><span class="slim-tx"><span class="note">Picks Based On What You Watched And How You Rated It.</span></span><button class="btn gold-soft small" onclick="setTab('foryou')">Open For You</button></div>`;
   const sections = {
     stats: `<div class="stats-hero">
       <div class="stat-tile gold"><b>${Math.round(t.totalMin / 60).toLocaleString()}</b><span>Hours Invested</span></div>
@@ -8010,7 +8031,7 @@ function listCardHtml(l, full) {
 }
 function listsPreviewHtml() {
   const lists = extras().lists;
-  if (!lists.length) return `<div class="card"><p class="note" style="margin:0 0 10px">Make lists like Date Night With Bubba, MCU In Order, Comfort Rewatches — with progress as you watch.</p><button class="btn gold-soft small" onclick="setTab('lists')">Create A List</button></div>`;
+  if (!lists.length) return `<div class="slim-banner" style="margin-top:0"><span class="slim-ic">📋</span><span class="slim-tx"><span class="note">Date Night With Bubba, MCU In Order, Comfort Rewatches — With Progress As You Watch.</span></span><button class="btn gold-soft small" onclick="setTab('lists')">Create A List</button></div>`;
   return `<div class="cards">${lists.slice(0, 4).map(l => listCardHtml(l, false)).join('')}</div>`;
 }
 // ---- Diary ----
@@ -8149,12 +8170,10 @@ function goalProgress() {
 }
 function goalStripHtml() {
   const g = goalProgress();
-  if (!g.target) return `<div class="card" style="margin-top:12px"><b>🎯 Set A ${g.year} Goal</b><p class="note" style="margin:6px 0 10px">Like your pace board at work: pick a number, watch the pace.</p><button class="btn gold-soft small" onclick="setGoal()">Set My Goal</button></div>`;
+  if (!g.target) return `<div class="slim-banner"><span class="slim-ic">🎯</span><span class="slim-tx"><b>Set A ${g.year} Goal</b> <span class="note">— Like Your Pace Board: Pick A Number, Watch The Pace.</span></span><button class="btn gold-soft small" onclick="setGoal()">Set My Goal</button></div>`;
   const pct = Math.min(100, Math.round(g.done / g.target * 100));
-  return `<div class="card" style="margin-top:12px"><div style="display:flex;justify-content:space-between"><b>🎯 ${g.year} Goal: ${g.done} Of ${g.target} Watched</b><b>${pct}%</b></div>
-    <div class="progress-track" style="margin:10px 0"><i style="width:${pct}%"></i></div>
-    <div class="note">${g.pace} · Expected ${g.expected} By Now</div>
-    <button class="btn xs" style="margin-top:8px" onclick="setGoal()">Change Goal</button></div>`;
+  return `<div class="slim-banner goal-set"><div class="slim-row"><span class="slim-ic">🎯</span><span class="slim-tx"><b>${g.year} Goal: ${g.done} Of ${g.target} Watched · ${pct}%</b> <span class="note">${g.pace} · Expected ${g.expected} By Now</span></span><button class="btn xs" onclick="setGoal()">Change Goal</button></div>
+    <div class="progress-track"><i style="width:${pct}%"></i></div></div>`;
 }
 function setGoal() {
   if (guard()) return;
@@ -8348,9 +8367,7 @@ function exportFullBackup() {
 function backupNudgeHtml() {
   const last = extras().lastBackup || 0;
   if (last && Date.now() - last < 7 * 86400000) return '';
-  return `<div class="card" style="margin-top:12px"><b>💾 Backup Reminder</b>
-    <p class="note" style="margin:6px 0 10px">${last ? 'It has been over a week since your last backup file.' : 'Download one backup file you own, just in case.'}</p>
-    <button class="btn small gold-soft" onclick="exportFullBackup();renderAll()">Download Backup Now</button></div>`;
+  return `<div class="slim-banner"><span class="slim-ic">💾</span><span class="slim-tx"><b>Backup Reminder</b> <span class="note">— ${last ? 'Over A Week Since Your Last Backup File.' : 'Download One Backup File You Own, Just In Case.'}</span></span><button class="btn small gold-soft" onclick="exportFullBackup();renderAll()">Download Backup Now</button></div>`;
 }
 // ---- Ending Indicator ----
 function endingBlock(item) {
