@@ -1568,13 +1568,17 @@
 
 <script>
 // =====================================================================
-// REGGIE'S TRACKER v4.0: movies, TV shows and anime.
+// REGGIE'S TRACKER v4.1: movies, TV shows and anime.
 // Single drop-in HTML file. 100% compatible with existing localStorage,
 // Firebase Realtime Database (reggie_tracker), and Marvel tracker sync.
 // =====================================================================
 
-const APP_VERSION = '4.0';
+const APP_VERSION = '4.1';
 const APP_UPDATES = [
+  { version: '4.1', date: 'Dec 30, 2026', title: 'Set how many times you watched it, directly', changes: [
+    "No more pressing Rewatch and Finish over and over to log a count. In Details on anything watched, type the number — 10, 12, whatever — or tap the − and + buttons. It saves automatically.",
+    "While rewatching, the number is how many times you watched it before this rewatch."
+  ] },
   { version: '4.0', date: 'Dec 30, 2026', title: 'History title chips open the show, even if removed', changes: [
     "In History, the show or movie name is now a bold pill you can tap in every entry — even if you removed it.",
     "Tapping a removed title like True Detective opens it right back up so you can rate it and add it back. No more dead-end log lines."
@@ -3479,6 +3483,37 @@ function resumeBlock(item, dis) {
     ${item.resumeMinLeft ? `<button class="btn xs" ${dis} onclick="setResume('${esc(item.id)}', 0)">Clear</button>` : ''}
   </div>`;
 }
+function setWatchCount(id, val) {
+  if (guard()) return;
+  const item = items.find(i => i.id === id);
+  if (!item) return;
+  const n = Math.max(1, Math.min(999, Math.round(Number(val) || 1)));
+  if (n === watchCountOf(item) && item.watchCount === n) return;
+  beginChange(`Set ${item.title} watched count to ${n}×`, 'watch', item.id);
+  item.watchCount = n;
+  persist(); renderAll();
+  if (detailId === id) renderDetail();
+  if (quickRateId === id) renderQuickRate();
+  toast(`✓ "${item.title}" watched ${n}×`);
+}
+function stepWatchCount(id, delta) {
+  const item = items.find(i => i.id === id);
+  if (!item) return;
+  setWatchCount(id, watchCountOf(item) + delta);
+}
+function watchCountBlock(item, dis) {
+  const n = watchCountOf(item);
+  const label = isRewatching(item) ? '✓ Watched before' : '✓ Times watched';
+  return `<div style="display:flex;gap:6px;align-items:center;margin-top:10px;flex-wrap:wrap">
+    <span class="label" style="margin:0">${label}</span>
+    <button class="btn xs" ${dis} onclick="stepWatchCount('${esc(item.id)}', -1)" aria-label="One less time">−</button>
+    <input class="field" style="width:64px;text-align:center" type="number" inputmode="numeric" min="1" max="999" value="${n}" ${dis}
+      onchange="setWatchCount('${esc(item.id)}', this.value)" onkeydown="if(event.key==='Enter'){this.blur();}" aria-label="Times watched">
+    <span class="note" style="font-weight:700">×</span>
+    <button class="btn xs" ${dis} onclick="stepWatchCount('${esc(item.id)}', 1)" aria-label="One more time">+</button>
+    <span class="note">saves automatically</span>
+  </div>`;
+}
 function startRewatch(id) {
   if (guard()) return;
   const item = items.find(i => i.id === id);
@@ -5353,10 +5388,14 @@ function renderDetail() {
           <button class="btn small teal" ${dis} onclick="finishRewatch('${id}')">✓ Finish rewatch</button>
         </div>
         <div class="note" style="margin-top:6px">Still counted in Watched with your rating — this just tracks the rewatch in Watching too.</div>
+        ${watchCountBlock(item, dis)}
       </div>`;
   } else if (saved && watched) {
     html += `
-      <div class="section"><button class="btn block" ${dis} onclick="startRewatch('${id}')">🔁 Rewatch${watchCountOf(item) > 1 ? ' · watched ' + watchCountOf(item) + '×' : ''}</button></div>`;
+      <div class="section panel">
+        <button class="btn block" ${dis} onclick="startRewatch('${id}')">🔁 Rewatch${watchCountOf(item) > 1 ? ' · watched ' + watchCountOf(item) + '×' : ''}</button>
+        ${watchCountBlock(item, dis)}
+      </div>`;
   }
   if (watching && item.type === 'TV' && item.waiting) {
     html += `
