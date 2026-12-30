@@ -910,6 +910,8 @@
   .log-title { font-weight: 900; color: var(--text); }
   .log-title-link { font-weight: 900; color: var(--accent-text); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
   .log-title-link:hover { filter: brightness(1.2); }
+  .log-title-chip { display: inline-block; font-weight: 900; color: var(--accent-text); background: rgba(255,255,255,.08); border: 1px solid var(--accent-text); border-radius: 999px; padding: 0 8px; margin: 0 1px; cursor: pointer; line-height: 1.5; }
+  .log-title-chip:hover, .log-title-chip:focus { filter: brightness(1.25); outline: none; }
 
   /* Marvel-style Filter & Layout Panel */
   .filter-card {
@@ -1566,13 +1568,17 @@
 
 <script>
 // =====================================================================
-// REGGIE'S TRACKER v3.9: movies, TV shows and anime.
+// REGGIE'S TRACKER v4.0: movies, TV shows and anime.
 // Single drop-in HTML file. 100% compatible with existing localStorage,
 // Firebase Realtime Database (reggie_tracker), and Marvel tracker sync.
 // =====================================================================
 
-const APP_VERSION = '3.9';
+const APP_VERSION = '4.0';
 const APP_UPDATES = [
+  { version: '4.0', date: 'Dec 30, 2026', title: 'History title chips open the show, even if removed', changes: [
+    "In History, the show or movie name is now a bold pill you can tap in every entry — even if you removed it.",
+    "Tapping a removed title like True Detective opens it right back up so you can rate it and add it back. No more dead-end log lines."
+  ] },
   { version: '3.9', date: 'Dec 30, 2026', title: 'Bold clickable titles in History', changes: [
     "In History, the show or movie name in every entry is bold and clickable — tap it and it takes you straight to that title to make changes.",
     "Titles that were removed stay bold but are not clickable, since there is nothing to open."
@@ -4435,12 +4441,13 @@ function loadActivityLog() {
 function cleanLogEntry(x) {
   if (!x || typeof x.text !== 'string' || !isNum(x.at)) return null;
   return { id: /^L[a-z0-9]+$/.test(x.id || '') ? x.id : newLogId(x.at), at: x.at, text: x.text.slice(0, 400), type: /^[a-z]+$/.test(x.type || '') ? x.type : 'edit',
-    itemId: String(x.itemId || '').replace(/[^A-Za-z0-9_-]/g, ''), by: x.by === 'app' || (!x.by && x.type === 'sync') ? 'app' : 'me', s: x.s ? 1 : 0 };
+    itemId: String(x.itemId || '').replace(/[^A-Za-z0-9_-]/g, ''), title: typeof x.title === 'string' ? x.title.slice(0, 160) : '', by: x.by === 'app' || (!x.by && x.type === 'sync') ? 'app' : 'me', s: x.s ? 1 : 0 };
 }
 function addLog(text, type, itemId, by) {
   const at = Date.now();
   const logItem = itemId ? items.find(i => i.id === itemId) : null;
-  activityLog.unshift({ id: newLogId(at), at: at, text: String(text || ''), type: type || 'edit', itemId: itemId || '', title: logItem ? logItem.title : '', by: by || 'me', s: 0 });
+  const logTitle = logItem ? logItem.title : ((itemId && candidates[itemId] && candidates[itemId].title) || parseLogTitle(String(text || '')) || '');
+  activityLog.unshift({ id: newLogId(at), at: at, text: String(text || ''), type: type || 'edit', itemId: itemId || '', title: logTitle, by: by || 'me', s: 0 });
   if (activityLog.length > LOG_MAX) activityLog.length = LOG_MAX;
   saveActivityLog();
   updateHistoryUi();
@@ -4500,17 +4507,80 @@ function updateHistoryUi() {
   const box = $('editHistory');
   if (box && detailId) box.innerHTML = historyRows(activityLog.filter(x => x.itemId === detailId).slice(0, 8), false);
 }
+function parseLogTitle(text) {
+  let t = String(text || '').trim();
+  t = t.replace(/^(Undid|Redid):\s*/, '');
+  const patterns = [
+    /^Removed (.+)$/,
+    /^Moved (.+) to (?:Watched|Want to Watch|Currently Watching|Watching)$/,
+    /^Started rewatching (.+)$/,
+    /^Finished rewatching (.+)$/,
+    /^Started watching (.+)$/,
+    /^Finished (.+?)(?: \(moved to Watched\))?$/,
+    /^Added Season \d+ to (.+)$/,
+    /^Added (.+?) to (?:Want to Watch|Watching|Watched|Currently Watching)$/,
+    /^(?:You|Meghan|.+?) rated (.+?)(?: S\d+(?: E\d+)?)? [\d.]+\/10$/,
+    /^Cleared (?:your|.+?'s) rating for (.+?)(?: S\d+(?: E\d+)?)?$/,
+    /^Cleared (?:your|Meghan's) (.+?) S\d+ E\d+ rating$/,
+    /^(.+?) \u2192 S\d+ \u00b7 E\d+$/,
+    /^Updated (.+?) progress to S\d+ \u00b7 E\d+$/,
+    /^Paused (.+?) with \d+ min left$/,
+    /^Cleared pause position on (.+)$/,
+    /^Marked watched with Meghan: (.+)$/,
+    /^Removed Meghan from (.+)$/,
+    /^Changed the .+? for (.+)$/,
+    /^Renamed (.+?) to .+$/,
+    /^(.+?) was recommended by .+$/,
+    /^Cleared who recommended (.+)$/,
+    /^Updated (.+?) from the online check: .+$/,
+    /^Matched (.+?) to .+$/
+  ];
+  for (const re of patterns) {
+    const m = t.match(re);
+    if (m && m[1] && m[1].trim()) return m[1].trim();
+  }
+  return '';
+}
+async function openLogTitle(itemId, encTitle) {
+  const title = (() => { try { return decodeURIComponent(encTitle || ''); } catch (e) { return encTitle || ''; } })();
+  const id = String(itemId || '');
+  if (id && getEntry(id)) { closeSheet(); openDetail(id); return; }
+  const m = id.match(/^(tv|mv)(\d+)$/);
+  const type = m ? (m[1] === 'tv' ? 'TV' : 'Movie') : 'Movie';
+  const candId = id || ('log' + Math.abs(title.split('').reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 7)));
+  if (!candidates[candId]) {
+    candidates[candId] = normalizeItem({ id: candId, title: title || 'Unknown title', type: type, tmdb: m ? Number(m[2]) : 0, posterAuto: true, status: 'watchlist' });
+  }
+  closeSheet();
+  openDetail(candId);
+  if (m && settings.tmdb) {
+    try {
+      const r = await tmdb('/' + (m[1] === 'tv' ? 'tv' : 'movie') + '/' + m[2]);
+      const c = tmdbToCandidate(r, m[1] === 'tv' ? 'tv' : 'movie');
+      if (c) {
+        candidates[candId] = normalizeItem(Object.assign({}, candidates[candId], c, { id: candId, status: 'watchlist' }));
+        try { await enrichEntry(candidates[candId], true); } catch (e) {}
+        if (detailId === candId) refreshSheets(candId);
+      }
+    } catch (e) {
+      toast('Opened "' + (title || 'title') + '" — online info could not load, but you can still rate and add it back.');
+    }
+  } else if (m && !settings.tmdb) {
+    toast('Opened "' + (title || 'title') + '" — rate it or add it back below.');
+  }
+}
 function logTextHtml(x) {
   const text = String(x.text || '');
   const item = x.itemId ? items.find(i => i.id === x.itemId) : null;
-  const title = item ? item.title : (x.title || '');
+  const title = item ? item.title : (x.title || parseLogTitle(text) || '');
   if (!title) return esc(text);
   const idx = text.indexOf(title);
   if (idx === -1) return esc(text);
   const before = esc(text.slice(0, idx));
   const after = esc(text.slice(idx + title.length));
-  if (!item) return before + '<b class="log-title">' + esc(title) + '</b>' + after;
-  return before + `<b class="log-title-link" role="link" tabindex="0" title="Open ${esc(title)}" onclick="event.stopPropagation();closeSheet();openDetail('${esc(x.itemId)}')" onkeydown="if(event.key==='Enter'){event.stopPropagation();closeSheet();openDetail('${esc(x.itemId)}');}">${esc(title)}</b>` + after;
+  const enc = encodeURIComponent(title).replace(/'/g, '%27');
+  const chip = `<b class="log-title-chip" role="link" tabindex="0" title="Open ${esc(title)}" onclick="event.stopPropagation();openLogTitle('${esc(x.itemId || '')}','${enc}')" onkeydown="if(event.key==='Enter'){event.stopPropagation();openLogTitle('${esc(x.itemId || '')}','${enc}');}">${esc(title)}</b>`;
+  return before + chip + after;
 }
 function historyRows(list, clickable) {
   if (!list.length) return '<p class="note" style="padding:10px 0;margin:0">No changes recorded yet.</p>';
