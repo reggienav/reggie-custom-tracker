@@ -1568,13 +1568,18 @@
 
 <script>
 // =====================================================================
-// REGGIE'S TRACKER v4.2: movies, TV Shows and anime.
+// REGGIE'S TRACKER v4.3: movies, TV Shows and anime.
 // Single drop-in HTML file. 100% compatible with existing localStorage,
 // Firebase Realtime Database (reggie_tracker), and Marvel tracker sync.
 // =====================================================================
 
-const APP_VERSION = '4.2';
+const APP_VERSION = '4.3';
 const APP_UPDATES = [
+  { version: '4.3', date: 'Dec 30, 2026', title: 'Episode Ratings Keep You Watching, Drop Counts Shown', changes: [
+    "Rating episodes or a season of a show you are currently watching no longer marks it Watched — only rating the whole show or movie yourself does that. You stay in Watching with Next Up and the drop date.",
+    "While rewatching, only Watching is toggled on. Watched is no longer lit up red; instead a ✓ Watched Before checkmark badge shows, and it still counts in your Watched list.",
+    "Next Up now says how many episodes drop that day when more than one lands together, like a two-episode premiere. Refresh Dates keeps it current."
+  ] },
   { version: '4.2', date: 'Dec 30, 2026', title: 'Capitalization Cleaned Up Everywhere', changes: [
     "Every label, button, tab and log entry now uses clean Title Case — Watched 5×, Want To Watch, Times Watched, Saves Automatically, all of it."
   ] },
@@ -1621,7 +1626,7 @@ const APP_UPDATES = [
   { version: '3.2', date: 'Dec 30, 2026', title: 'Waiting For Next Season, Upcoming Tab And Episode Ratings', changes: [
     "Watchlist now has four tabs: Watching, Want To Watch, Waiting (for the next season) and Upcoming.",
     "Finished a season? Rate the finale and the show moves itself to Waiting, showing the next season and its date when known.",
-    "Rate individual episodes if you want: every season lists its real episode count, rating an episode marks it Watched and moves Next Up along. The season rating becomes the average of your episode ratings. Or skip episodes and rate the season by itself, same as before.",
+    "Rate individual episodes if you want: every season lists its real episode count, rating an episode moves Next Up along and keeps you in Watching. The season rating becomes the average of your episode ratings. Or skip episodes and rate the season by itself, same as before.",
     "Meghan can have her own episode ratings on shows you watch together.",
     "Upcoming shows next episodes dropping and upcoming movies on your watchlist, soonest first, with release dates.",
     "Search and Details show whether a show is returning, ended, or has a new season coming, next to its scores.",
@@ -1874,6 +1879,7 @@ function normalizeItem(raw) {
     nextEpNumber: Math.max(0, Math.min(9999, Number(raw.nextEpNumber) || 0)),
     nextEpDate: dateOr(raw.nextEpDate),
     nextEpName: strOf(raw.nextEpName, 120),
+    nextDropCount: Math.max(0, Math.min(99, Number(raw.nextDropCount) || 0)),
     etaDate: dateOr(raw.etaDate),
     etaLabel: strOf(raw.etaLabel, 80),
     finalSeason: Math.max(0, Math.min(200, Number(raw.finalSeason) || 0)),
@@ -1978,10 +1984,19 @@ function epKindLabel(i, season, episode) {
   return 'New Episode';
 }
 function titleCaseWords(t) { return String(t || '').replace(/\b[a-z]/g, c => c.toUpperCase()); }
+function dropCountSuffix(i) {
+  return i.nextDropCount > 1 ? ' · ' + i.nextDropCount + ' Episodes Drop That Day' : '';
+}
+function watchedBeforeBadge(i) {
+  if (!i) return '';
+  const before = isRewatching(i) ? watchCountOf(i) : (i.status === 'watching' ? (i.watchCount || 0) : 0);
+  if (!before) return '';
+  return '✓ Watched Before' + (before > 1 ? ' ' + before + '×' : '');
+}
 function waitingLine(i) {
   const s = i.curSeason || ((seasonTotal(i) || 0) + 1);
   let when = '';
-  if (i.nextEpSeason === s && i.nextEpDate && i.nextEpDate >= today()) when = ' · Premieres ' + fmtDateNice(i.nextEpDate, true);
+  if (i.nextEpSeason === s && i.nextEpDate && i.nextEpDate >= today()) when = ' · Premieres ' + fmtDateNice(i.nextEpDate, true) + dropCountSuffix(i);
   else if (i.etaDate && i.etaDate >= today()) when = ' · ' + fmtDateNice(i.etaDate, true);
   else if (i.etaLabel) when = ' · ' + titleCaseWords(i.etaLabel);
   else when = ' · Date TBA';
@@ -1995,7 +2010,7 @@ function nextUpLine(i) {
   if (total) line += ' Of ' + total;
   if (epCountOf(i, curS) && curE >= epCountOf(i, curS)) line += ' · ' + epKindLabel(i, curS, curE);
   if (i.nextEpSeason === curS && i.nextEpNumber === curE && i.nextEpDate && i.nextEpDate >= today()) {
-    line += ' · Drops ' + fmtDateNice(i.nextEpDate, true);
+    line += ' · Drops ' + fmtDateNice(i.nextEpDate, true) + dropCountSuffix(i);
   }
   if (i.resumeMinLeft) line += ' · ⏸ ' + i.resumeMinLeft + ' Min Left';
   return line;
@@ -2005,7 +2020,7 @@ function upcomingEntries() {
   items.forEach(i => {
     if (i.type === 'TV' && i.status === 'watching') {
       if (i.nextEpDate && i.nextEpDate >= today() && i.nextEpSeason) {
-        out.push({ i: i, date: i.nextEpDate, label: epKindLabel(i, i.nextEpSeason, i.nextEpNumber) + ' · S' + i.nextEpSeason + ' E' + i.nextEpNumber + (i.nextEpName ? ' · ' + i.nextEpName : '') });
+        out.push({ i: i, date: i.nextEpDate, label: epKindLabel(i, i.nextEpSeason, i.nextEpNumber) + ' · S' + i.nextEpSeason + ' E' + i.nextEpNumber + (i.nextEpName ? ' · ' + i.nextEpName : '') + dropCountSuffix(i) });
       } else if (i.waiting && i.etaDate && i.etaDate >= today()) {
         out.push({ i: i, date: i.etaDate, label: (i.finalSeason === i.curSeason ? 'Final Season ' : 'Season ') + (i.curSeason || '?') + ' Expected' });
       } else if (i.waiting) {
@@ -2186,13 +2201,13 @@ function tmdbToCandidate(r, mediaHint) {
     tmdbScore: r.vote_count >= 20 && isNum(r.vote_average) ? round1(r.vote_average) : null,
     imdb: null, rt: null, imdbId: '', wd: '', seasonCount: 0,
     showStatus: '', releaseDate: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : '',
-    seasonEpisodes: {}, nextEpSeason: 0, nextEpNumber: 0, nextEpDate: '', nextEpName: ''
+    seasonEpisodes: {}, nextEpSeason: 0, nextEpNumber: 0, nextEpDate: '', nextEpName: '', nextDropCount: 0
   };
 }
 function remember(c) {
   if (!c) return null;
   const old = candidates[c.id];
-  if (old) { ['imdb', 'rt', 'imdbId', 'seasonCount', 'because', 'against', 'runtime', 'showStatus', 'releaseDate', 'seasonEpisodes', 'nextEpSeason', 'nextEpNumber', 'nextEpDate', 'nextEpName'].forEach(k => { if (old[k] && !c[k]) c[k] = old[k]; }); }
+  if (old) { ['imdb', 'rt', 'imdbId', 'seasonCount', 'because', 'against', 'runtime', 'showStatus', 'releaseDate', 'seasonEpisodes', 'nextEpSeason', 'nextEpNumber', 'nextEpDate', 'nextEpName', 'nextDropCount'].forEach(k => { if (old[k] && !c[k]) c[k] = old[k]; }); }
   candidates[c.id] = c;
   return c;
 }
@@ -2352,8 +2367,15 @@ async function enrichEntry(entry, force) {
   if (settings.tmdb) {
     try {
       if (!entry.tmdb && await tmdbLink(entry)) changed = true;
-      if (entry.tmdb && (force || !entry.imdbId || !entry.genres.length || needsPoster || !entry.runtime || (entry.type === 'TV' && (!entry.seasonCount || !Object.keys(entry.seasonEpisodes || {}).length || entry.status === 'watching')) || (entry.type === 'Movie' && entry.status === 'watchlist' && !entry.releaseDate))) {
+      if (entry.tmdb && (force || !entry.imdbId || !entry.genres.length || needsPoster || !entry.runtime || (entry.type === 'TV' && (!entry.seasonCount || !Object.keys(entry.seasonEpisodes || {}).length || entry.status === 'watching' || entry.rewatching)) || (entry.type === 'Movie' && entry.status === 'watchlist' && !entry.releaseDate))) {
         if (await tmdbDetails(entry)) changed = true;
+      }
+      if (entry.tmdb && entry.type === 'TV' && entry.nextEpSeason && entry.nextEpDate && (force || !entry.nextDropCount)) {
+        try {
+          const sd = await tmdb('/tv/' + entry.tmdb + '/season/' + entry.nextEpSeason);
+          const sameDay = (sd.episodes || []).filter(ep => ep && ep.air_date === entry.nextEpDate).length;
+          if (sameDay && entry.nextDropCount !== sameDay) { entry.nextDropCount = sameDay; changed = true; }
+        } catch (e) {}
       }
     } catch (e) {}
   } else {
@@ -2561,7 +2583,7 @@ function seasonsInlineBlock(ctx, item, showMeg) {
           ${showMeg ? (megEps.length
             ? `<div class="panel rec-line" style="margin-top:8px"><div><b>Season ${n} · Meghan</b><div class="note">Average Of Her ${megEps.length} Rated Episode${megEps.length === 1 ? '' : 's'}</div></div><span class="score meg lg">${fmt(hers)}</span></div>`
             : `<div style="margin-top:8px">${ratingWidget(ctx, 'meghan', hers, n, `Season ${n} · Meghan`)}</div>`) : ''}
-          <div class="note" style="margin-top:10px">Rate episodes if you want — rating one marks it Watched and moves Next Up along${epTotal ? ', and rating the finale sends the show to Waiting' : ''}. The season rating becomes the average. Or leave episodes blank and rate the season by itself.</div>
+          <div class="note" style="margin-top:10px">Rate episodes if you want — rating one moves Next Up along and keeps you in Watching${epTotal ? ', and rating the finale sends the show to Waiting' : ''}. The season rating becomes the average. Or leave episodes blank and rate the season by itself.</div>
           ${epTotal ? '' : '<div class="note" style="margin-top:4px">Episode count for this season is still loading from online info.</div>'}
           <div class="ep-list">${epRows}</div>
         </div>` : ''}
@@ -4737,7 +4759,7 @@ function applyTmdb(entry, d) {
     set('nextEpDate', /^\d{4}-\d{2}-\d{2}$/.test(ne.air_date || '') ? ne.air_date : '');
     set('nextEpName', ne.name || '');
   } else if (entry.type === 'TV') {
-    set('nextEpSeason', 0); set('nextEpNumber', 0); set('nextEpDate', ''); set('nextEpName', '');
+    set('nextEpSeason', 0); set('nextEpNumber', 0); set('nextEpDate', ''); set('nextEpName', ''); entry.nextDropCount = 0;
   }
   const relDate = String(d.release_date || '');
   if (/^\d{4}-\d{2}-\d{2}$/.test(relDate)) set('releaseDate', relDate);
@@ -5124,7 +5146,7 @@ function applyEpisodeInput(ctx, who, season, episode, rawStr) {
   if (who === 'meghan') item.withMeghan = true;
   if (item.seasonCount < season) item.seasonCount = season;
   recalcShow(item);
-  // Rating an episode marks it Watched and moves Next Up along (your ratings only).
+  // Rating an episode moves Next Up along (your ratings only). It never marks the show Watched or starts a rewatch — only a direct overall rating does that.
   if (who === 'my' && (item.status === 'watching' || isRewatching(item))) {
     const curS = item.curSeason || 1, curE = item.curEpisode || 1;
     if (season > curS || (season === curS && episode >= curE)) {
@@ -5267,7 +5289,8 @@ function renderQuickRate() {
   const dis = locked ? 'disabled' : '';
   const showMeg = saved && (item.withMeghan || isNum(item.meghan));
   const nSeasons = saved ? Object.keys(item.seasons).length : 0;
-  const btn = (st, label, cls) => `<button class="${item.status === st ? 'on ' + cls : ''}" ${dis} title="${item.status === st ? 'Tap Again To Untoggle' : ''}" onclick="setStatusFor('${esc(item.id)}','${st}','qr')">${label}</button>`;
+  const btnActive = st => st === 'watching' ? (item.status === 'watching' || isRewatching(item)) : (st === 'watched' ? (item.status === 'watched' && !isRewatching(item)) : item.status === st);
+  const btn = (st, label, cls) => `<button class="${btnActive(st) ? 'on ' + cls : ''}" ${dis} title="${btnActive(st) ? 'Tap Again To Untoggle' : ''}" onclick="setStatusFor('${esc(item.id)}','${st}','qr')">${label}</button>`;
   $('quickRateSheet').innerHTML = `
     <div class="sheet-head"><h2>Rate</h2><button class="x" onclick="closeQuickRate()" aria-label="Close">✕</button></div>
     <div style="display:flex;gap:13px;align-items:center">
@@ -5356,6 +5379,7 @@ function renderDetail() {
         ${genreLine ? `<div class="row-meta">${esc(genreLine)}</div>` : ''}
         <div class="world-row">${worldChips(e)}</div>
         ${(showStatusLine(e) || (e.type === 'Movie' && e.releaseDate && e.releaseDate > today())) ? `<div class="row-meta" style="margin-top:5px"><span class="meta-pill release">${esc(e.type === 'Movie' && e.releaseDate && e.releaseDate > today() ? 'In Theaters ' + fmtDateNice(e.releaseDate, true) : showStatusLine(e))}</span></div>` : ''}
+        ${saved && watchedBeforeBadge(item) ? `<div class="row-meta" style="margin-top:5px"><span class="meta-pill" style="color:#4ade80;border-color:#4ade80">${esc(watchedBeforeBadge(item))}</span></div>` : ''}
         ${saved ? versusLine(item) : ''}
       </div>
     </div>`;
@@ -5376,7 +5400,8 @@ function renderDetail() {
     return;
   }
 
-  const st = (v, label, cls) => `<button class="${(item.status === v || (v === 'watching' && isRewatching(item))) ? 'on ' + cls : ''}" ${dis} title="${(item.status === v || (v === 'watching' && isRewatching(item))) ? 'Tap Again To Untoggle' : ''}" onclick="setStatusFor('${id}','${v}','detail')">${label}</button>`;
+  const stActive = v => v === 'watching' ? (item.status === 'watching' || isRewatching(item)) : (v === 'watched' ? (item.status === 'watched' && !isRewatching(item)) : item.status === v);
+  const st = (v, label, cls) => `<button class="${stActive(v) ? 'on ' + cls : ''}" ${dis} title="${stActive(v) ? 'Tap Again To Untoggle' : ''}" onclick="setStatusFor('${id}','${v}','detail')">${label}</button>`;
   html += `
     <div class="act3">
       <button class="btn" ${dis} onclick="openEdit()">✎ Edit Info</button>
