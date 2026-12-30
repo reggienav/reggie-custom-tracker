@@ -1294,6 +1294,11 @@
   .ep-line { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; padding: 8px 0; border-top: 1px solid var(--line); }
   .ep-line:first-child { border-top: 0; }
   .ep-line small { color: var(--muted); font-size: 13px; }
+  .ep-pick { display: flex; justify-content: space-between; gap: 10px; width: 100%; text-align: left; font-size: 14px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; cursor: pointer; margin-bottom: 6px; }
+  .ep-pick.sel { border-color: var(--accent, #e50914); background: rgba(229,9,20,.12); font-weight: 700; }
+  .ep-pick.nextup { border-color: #2ecc71; }
+  .ep-pick small { color: var(--muted); font-size: 12px; display: block; }
+  .ep-pick .tag { color: #2ecc71; font-size: 11px; font-weight: 800; text-transform: uppercase; }
   .wrap-row { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-top: 1px solid var(--line); font-size: 14.5px; cursor: pointer; min-height: 50px; }
   .wrap-row:first-child { border-top: 0; }
   .wrap-row input { width: 24px; height: 24px; accent-color: var(--accent); flex-shrink: 0; }
@@ -1587,13 +1592,18 @@
 
 <script>
 // =====================================================================
-// REGGIE'S TRACKER v4.6: movies, TV Shows and anime.
+// REGGIE'S TRACKER v4.7: movies, TV Shows and anime.
 // Single drop-in HTML file. 100% compatible with existing localStorage,
 // Firebase Realtime Database (reggie_tracker), and Marvel tracker sync.
 // =====================================================================
 
-const APP_VERSION = '4.6';
+const APP_VERSION = '4.7';
 const APP_UPDATES = [
+  { version: '4.7', date: 'Dec 30, 2026', title: 'Planner Episode Picker And Start Now', changes: [
+    "Planning a night: pick a season, then tap the exact episode from the real episode list — name, length, and air date shown, your Next Up episode highlighted.",
+    "New Start Now button sets the plan to the current time, boom, and shows what time you will be done based on everything selected.",
+    "No episode list online? Type season and episode numbers by hand instead."
+  ] },
   { version: '4.6', date: 'Dec 30, 2026', title: 'Continue Watching Row And Where To Watch', changes: [
     "The top of your Watching tab now has a Continue Watching row: everything you are in the middle of — Psych paused with minutes left, Harry Potter Next Up with its drop date — one tap from opening it.",
     "Details now show Where To Watch, like Watch On: Netflix or Prime Video, with a small badge on Watching cards too. Provider info comes from TMDB/JustWatch for the US and Refresh Dates keeps it current."
@@ -6672,9 +6682,10 @@ function renderPlanPage(p) {
       <div><label class="label" for="pfUntil">Done by (optional)</label><input id="pfUntil" class="field" type="time" value="${p.until}" ${dis} onchange="setPlan('until',this.value)"></div>
     </div>
     ${draft ? `<div class="chips" style="margin:10px 0 0;padding:0">
-      <button class="chip" ${dis} onclick="planPreset('','23:00')">Done by 11 PM</button>
-      <button class="chip" ${dis} onclick="planPreset('','00:00')">Done by midnight</button>
-      <button class="chip" ${dis} onclick="planPreset('12:00','00:00')">Whole day</button>
+      <button class="chip" ${dis} onclick="planStartNow()">▶ Start Now</button>
+      <button class="chip" ${dis} onclick="planPreset('','23:00')">Done By 11 PM</button>
+      <button class="chip" ${dis} onclick="planPreset('','00:00')">Done By Midnight</button>
+      <button class="chip" ${dis} onclick="planPreset('12:00','00:00')">Whole Day</button>
       <button class="chip" ${dis} onclick="planPreset('','')">No Limit</button></div>` : ''}
     <div id="planParts"></div>`;
   renderPlanParts(p);
@@ -6702,7 +6713,7 @@ function renderPlanParts(p) {
       <div class="plan-done"><span>${done ? 'Finished At' : paused ? 'Continue now and you\'re done at' : 'You\'ll be done at'}</span><b>${clock(sch.end, day)}</b></div>
       <div class="plan-sub">${shows} thing${shows === 1 ? '' : 's'} to watch, ${fmtLen(watch)}${brk ? ` + ${fmtLen(brk)} of breaks` : ', no breaks'}${p.steps.some(s => s.est && !s.done) ? ' · ~ means the length is a guess' : ''}</div>
       ${!done && spare !== null ? `<div class="plan-fit ${spare < 0 ? 'over' : ''}">${spare < 0 ? `Runs ${fmtLen(-spare)} past ${clock(lim, day)}` : spare === 0 ? 'Fits exactly' : `${fmtLen(spare)} to spare before ${clock(lim, day)}`}</div>` : ''}
-      ${draft ? `<button class="btn teal block" style="margin-top:13px" ${dis} onclick="startPlan('${p.id}')">▶ Start Now, done at ${clock(now + sch.end - sch.start, today())}</button>` : ''}
+      ${draft ? `<button class="btn teal block" style="margin-top:13px" ${dis} onclick="startPlan('${p.id}')">▶ Start Now, Done At ${clock(startNowDoneAt(p, now), today())}</button>` : ''}
       ${done && !p.logged ? `<button class="btn primary block" style="margin-top:13px" ${dis} onclick="openWrap('${p.id}')">Log What I Watched</button>` : ''}
       ${done ? `<button class="btn block" style="margin-top:8px" ${dis} onclick="reusePlan('${p.id}')">Plan It Again</button>` : ''}
     </div>`;
@@ -6813,6 +6824,24 @@ function planPreset(start, until) {
   if (start) p.start = start;
   p.until = until;
   savePlan(p); renderPlanPage(p);
+}
+// Boom: plan starts at the current date/time, done-at recomputes from the collection
+function planStartNow(nowMs) {
+  if (guard()) return null;
+  const p = getPlan(planOpen);
+  if (!p) return null;
+  const now = new Date(nowMs || Date.now());
+  p.date = dayOf(now);
+  p.start = hhmm(now);
+  savePlan(p); renderPlanPage(p);
+  const sch = planSchedule(p, now.getTime());
+  toast(p.steps.length ? `Starting Now — Done At ${clock(sch.end, dayOf(new Date(sch.end)))}` : 'Start Set To Now — Add Something To See Your Done Time');
+  return p;
+}
+function startNowDoneAt(p, nowMs) {
+  const now = nowMs || Date.now();
+  const sch = planSchedule(p, now);
+  return now + (sch.end - sch.start);
 }
 // "Break Between Everything" keeps one automatic break between each pair of shows
 function applyGap(p) {
@@ -7172,9 +7201,21 @@ function renderPickDetail() {
   const fits = pickRoom(p, many);
   const total = eps.reduce((t, x) => t + x.min, 0);
   const step = (label, key, val) => `<div><span class="label">${label}</span><div class="stepper"><button onclick="bumpPick('${key}',-1)" aria-label="${label}: one less">−</button><b>${val}</b><button onclick="bumpPick('${key}',1)" aria-label="${label}: one more">+</button></div></div>`;
+  const seasonCount = Math.max(e.seasonCount || 0, sel.s);
+  const nextS = e.curSeason || 1, nextE = e.curEpisode || 1;
+  const seasonChips = seasonCount > 1 ? `<div class="chips" style="margin:0 0 10px;padding:0">${Array.from({length: seasonCount}, (_, i) => i + 1).map(n => `<button class="chip ${n === sel.s ? 'on' : ''}" onclick="pickSeason(${n})">Season ${n}</button>`).join('')}</div>` : '';
+  const epRows = season && season.length ? season.map(x => {
+      const inRange = x.n >= sel.e && x.n < sel.e + sel.count;
+      const isNext = sel.s === nextS && x.n === nextE && e.status === 'watching';
+      const min = x.m || guessMin(e).min;
+      return `<button class="ep-pick ${inRange ? 'sel' : ''} ${isNext ? 'nextup' : ''}" onclick="pickEpisode(${x.n})"><span>E${x.n}${x.t ? ' · ' + esc(x.t) : ''}${isNext ? ' <span class="tag">Next Up</span>' : ''}<small>${x.d ? esc(fmtShortDate(x.d)) : 'Air Date Unknown'}${x.d && x.d > p.date ? ' · Not Out Yet' : ''}</small></span><b style="white-space:nowrap">${x.m ? '' : '~'}${fmtLen(min)}</b></button>`;
+    }).join('') : '';
   openSheet(`${head}
-    <div class="two">${step('Season', 's', sel.s)}${step('Start at episode', 'e', sel.e)}</div>
+    <span class="label">Pick A Season</span>${seasonChips}
+    <div class="two">${step('Season', 's', sel.s)}${step('Start At Episode', 'e', sel.e)}</div>
     <div class="section">${step('How Many Episodes', 'count', sel.count)}</div>
+    ${season && season.length ? `<div class="section"><span class="label">Episodes — Tap To Start There</span><div style="max-height:300px;overflow-y:auto">${epRows}</div></div>`
+      : (!sel.busy ? `<div class="section two"><div><label class="label" for="pkSeason">Season</label><input id="pkSeason" class="field" style="width:100%" type="number" inputmode="numeric" min="1" max="200" value="${sel.s}" onchange="pickManual(this.value, null)"></div><div><label class="label" for="pkEpisode">Episode</label><input id="pkEpisode" class="field" style="width:100%" type="number" inputmode="numeric" min="1" max="9999" value="${sel.e}" onchange="pickManual(null, this.value)"></div></div><p class="note">Episode List Not Found Online — Type Season And Episode, Length Uses The Show Average (${fmtLen(guessMin(e).min)}).</p>` : '')}
     ${fits !== null ? `<button class="btn teal-soft block" style="margin-top:10px" ${fits > 0 ? `onclick="pick.sel.count=${fits};renderPickDetail()"` : 'disabled'}>${fits > 0 ? `Fill the time: ${fits} episode${fits === 1 ? '' : 's'} fit before ${clock(untilMs(p))}` : `No episode fits before ${clock(untilMs(p))}`}</button>` : ''}
     <div class="panel" style="margin-top:14px;max-height:260px;overflow-y:auto">
       ${sel.busy ? '<p class="note" style="margin:0">Looking up episodes...</p>' : ''}
@@ -7187,6 +7228,31 @@ function renderPickDetail() {
   pick = keep;
 }
 function setEpMin(v) { const e = getEntry(pick.sel.id), n = parseInt(v, 10); if (e && n > 0 && n <= 600) { e.runtime = n; if (items.indexOf(e) !== -1) persist(); renderPickDetail(); } }
+async function pickSeason(n) {
+  const sel = pick && pick.sel;
+  if (!sel) return;
+  const e = getEntry(sel.id);
+  sel.s = Math.max(1, Math.min(200, n));
+  sel.e = (e && e.status === 'watching' && sel.s === (e.curSeason || 1)) ? (e.curEpisode || 1) : 1;
+  sel.busy = true; renderPickDetail();
+  try { await loadSeason(e, sel.s); } catch (err) {}
+  if (pick && pick.sel === sel) { sel.busy = false; renderPickDetail(); }
+}
+function pickEpisode(n) {
+  const sel = pick && pick.sel;
+  if (!sel) return;
+  sel.e = Math.max(1, n);
+  renderPickDetail();
+}
+async function pickManual(sv, ev) {
+  const sel = pick && pick.sel;
+  if (!sel) return;
+  const e = getEntry(sel.id);
+  if (sv !== null && sv !== undefined) sel.s = Math.max(1, Math.min(200, parseInt(sv, 10) || 1));
+  if (ev !== null && ev !== undefined) sel.e = Math.max(1, parseInt(ev, 10) || 1);
+  renderPickDetail();
+  if (e && !cachedSeason(e, sel.s)) { try { await loadSeason(e, sel.s); } catch (err) {} if (pick && pick.sel === sel) renderPickDetail(); }
+}
 async function bumpPick(key, d) {
   const sel = pick && pick.sel;
   if (!sel) return;
