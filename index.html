@@ -515,6 +515,17 @@
 
   /* Row Cards (Watchlist, Search, Library List View) */
   .rows { display: flex; flex-direction: column; gap: 10px; }
+  .continue-wrap { margin: 2px 0 14px; }
+  .continue-head { font-weight: 800; font-size: 14px; margin: 0 2px 8px; }
+  .continue-row { display: flex; gap: 10px; overflow-x: auto; padding: 2px 2px 8px; scrollbar-width: thin; }
+  .continue-card { flex: 0 0 132px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px; cursor: pointer; }
+  .continue-card:hover { border-color: var(--line-strong); }
+  .continue-card .poster { width: 100%; border-radius: 8px; box-shadow: none; }
+  .continue-card .poster::after { display: none; }
+  .continue-title { font-weight: 800; font-size: 13px; line-height: 1.25; margin-top: 7px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .continue-sub { font-size: 11.5px; font-weight: 700; color: var(--accent-text); margin-top: 3px; line-height: 1.3; }
+  .continue-prov { font-size: 11px; font-weight: 700; color: var(--muted); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meta-pill.provider { background: rgba(56,189,248,0.12); color: #7dd3fc; border-color: rgba(56,189,248,0.35); }
   .watch-group-head { font-weight: 800; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: var(--accent-text, #f5c518); margin: 8px 2px 0; }
   .row {
     display: flex; gap: 13px;
@@ -1490,6 +1501,7 @@
         <span>📅 Upcoming</span><span class="pill-n" id="upcomingCount">0</span>
       </button>
     </div>
+    <div id="continueWatching"></div>
     <div id="watchlistControls" class="controls watchlist-controls hidden">
       <div class="chips" id="watchlistKindChips" style="margin:0;padding:0"></div>
       <select id="watchlistSortSelect" class="field hidden" style="height:36px" onchange="setWatchlistSort(this.value)" aria-label="Sort Want To Watch">
@@ -1575,13 +1587,17 @@
 
 <script>
 // =====================================================================
-// REGGIE'S TRACKER v4.5: movies, TV Shows and anime.
+// REGGIE'S TRACKER v4.6: movies, TV Shows and anime.
 // Single drop-in HTML file. 100% compatible with existing localStorage,
 // Firebase Realtime Database (reggie_tracker), and Marvel tracker sync.
 // =====================================================================
 
-const APP_VERSION = '4.5';
+const APP_VERSION = '4.6';
 const APP_UPDATES = [
+  { version: '4.6', date: 'Dec 30, 2026', title: 'Continue Watching Row And Where To Watch', changes: [
+    "The top of your Watching tab now has a Continue Watching row: everything you are in the middle of — Psych paused with minutes left, Harry Potter Next Up with its drop date — one tap from opening it.",
+    "Details now show Where To Watch, like Watch On: Netflix or Prime Video, with a small badge on Watching cards too. Provider info comes from TMDB/JustWatch for the US and Refresh Dates keeps it current."
+  ] },
   { version: '4.5', date: 'Dec 30, 2026', title: 'Watching Sorted: Actively Premiering First', changes: [
     "Your Watching list now puts shows that are actively premiering — new episodes still dropping — up top under Actively Premiering, with everything done airing under Catching Up below.",
     "Tap the Sort menu to switch: Premiering First, Next Episode Soonest, Recently Watched, or Title A–Z. It remembers your pick, and Waiting sorts the same way."
@@ -1875,6 +1891,12 @@ function normalizeStatus(s) {
   return 'watched';
 }
 
+function cleanProviders(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  raw.forEach(x => { const v = String(x || '').trim().slice(0, 40); if (v && out.indexOf(v) === -1) out.push(v); });
+  return out.slice(0, 6);
+}
 function normalizeItem(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const id = String(raw.id || '').replace(/[^A-Za-z0-9_-]/g, '');
@@ -1907,6 +1929,7 @@ function normalizeItem(raw) {
     nextEpDate: dateOr(raw.nextEpDate),
     nextEpName: strOf(raw.nextEpName, 120),
     nextDropCount: Math.max(0, Math.min(99, Number(raw.nextDropCount) || 0)),
+    providers: cleanProviders(raw.providers),
     etaDate: dateOr(raw.etaDate),
     etaLabel: strOf(raw.etaLabel, 80),
     finalSeason: Math.max(0, Math.min(200, Number(raw.finalSeason) || 0)),
@@ -2043,6 +2066,37 @@ function nextUpLine(i) {
   }
   if (i.resumeMinLeft) line += ' · ⏸ ' + i.resumeMinLeft + ' Min Left';
   return line;
+}
+function providersLine(e) {
+  const list = cleanProviders(e && e.providers);
+  return list.length ? 'Watch On: ' + list.join(' · ') : '';
+}
+function providerBadge(i) {
+  const list = cleanProviders(i && i.providers);
+  if (!list.length) return '';
+  return `<span class="meta-pill provider">📺 ${esc(list[0])}${list.length > 1 ? ' +' + (list.length - 1) : ''}</span>`;
+}
+function continueItems() {
+  return items.filter(i => isActiveWatching(i))
+    .sort((a, b) => (b.lastWatchedAt || b.updatedAt || b.addedAt || 0) - (a.lastWatchedAt || a.updatedAt || a.addedAt || 0) || a.title.localeCompare(b.title));
+}
+function continueSubLine(i) {
+  if (i.type === 'TV') return nextUpLine(i);
+  if (i.resumeMinLeft) return '⏸ ' + i.resumeMinLeft + ' Min Left';
+  return isRewatching(i) ? '🔁 Rewatching' : '▶ Watching';
+}
+function renderContinueWatching() {
+  const host = $('continueWatching');
+  if (!host) return;
+  const list = watchlistTab === 'watching' ? continueItems() : [];
+  if (!list.length) { host.innerHTML = ''; return; }
+  host.innerHTML = `<div class="continue-wrap"><div class="continue-head">▶ Continue Watching</div><div class="continue-row">` +
+    list.map(i => `<div class="continue-card" onclick="openDetail('${esc(i.id)}')">
+      <div class="poster">${posterImg(i, true)}</div>
+      <div class="continue-title">${esc(i.title)}</div>
+      <div class="continue-sub">${esc(continueSubLine(i))}</div>
+      ${cleanProviders(i.providers).length ? `<div class="continue-prov">📺 ${esc(cleanProviders(i.providers).join(' · '))}</div>` : ''}
+    </div>`).join('') + `</div></div>`;
 }
 function upcomingEntries() {
   const out = [];
@@ -2230,13 +2284,14 @@ function tmdbToCandidate(r, mediaHint) {
     tmdbScore: r.vote_count >= 20 && isNum(r.vote_average) ? round1(r.vote_average) : null,
     imdb: null, rt: null, imdbId: '', wd: '', seasonCount: 0,
     showStatus: '', releaseDate: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : '',
-    seasonEpisodes: {}, seasonWatchCounts: {}, nextEpSeason: 0, nextEpNumber: 0, nextEpDate: '', nextEpName: '', nextDropCount: 0
+    seasonEpisodes: {}, seasonWatchCounts: {}, nextEpSeason: 0, nextEpNumber: 0, nextEpDate: '', nextEpName: '', nextDropCount: 0, providers: []
   };
 }
 function remember(c) {
   if (!c) return null;
   const old = candidates[c.id];
-  if (old) { ['imdb', 'rt', 'imdbId', 'seasonCount', 'because', 'against', 'runtime', 'showStatus', 'releaseDate', 'seasonEpisodes', 'nextEpSeason', 'nextEpNumber', 'nextEpDate', 'nextEpName', 'nextDropCount'].forEach(k => { if (old[k] && !c[k]) c[k] = old[k]; }); }
+  if (old) { ['imdb', 'rt', 'imdbId', 'seasonCount', 'because', 'against', 'runtime', 'showStatus', 'releaseDate', 'seasonEpisodes', 'nextEpSeason', 'nextEpNumber', 'nextEpDate', 'nextEpName', 'nextDropCount'].forEach(k => { if (old[k] && !c[k]) c[k] = old[k]; });
+    if ((old.providers || []).length && !(c.providers || []).length) c.providers = old.providers; }
   candidates[c.id] = c;
   return c;
 }
@@ -2404,6 +2459,17 @@ async function enrichEntry(entry, force) {
           const sd = await tmdb('/tv/' + entry.tmdb + '/season/' + entry.nextEpSeason);
           const sameDay = (sd.episodes || []).filter(ep => ep && ep.air_date === entry.nextEpDate).length;
           if (sameDay && entry.nextDropCount !== sameDay) { entry.nextDropCount = sameDay; changed = true; }
+        } catch (e) {}
+      }
+      if (entry.tmdb && (force || !(entry.providers || []).length)) {
+        try {
+          const wp = await tmdb('/' + (entry.type === 'TV' ? 'tv' : 'movie') + '/' + entry.tmdb + '/watch/providers');
+          const us = (wp.results || {}).US || {};
+          const names = list => (list || []).map(x => x && x.provider_name).filter(Boolean);
+          let prov = names(us.flatrate);
+          if (!prov.length) prov = names(us.rent).map(n => n + ' (Rent)').concat(names(us.buy).map(n => n + ' (Buy)'));
+          prov = cleanProviders(prov);
+          if (JSON.stringify(prov) !== JSON.stringify(cleanProviders(entry.providers))) { entry.providers = prov; changed = true; }
         } catch (e) {}
       }
     } catch (e) {}
@@ -3143,6 +3209,7 @@ async function refreshDates(btn) {
 }
 function renderWatchlist() {
   updateNavCounts();
+  renderContinueWatching();
   const watchingAll = items.filter(i => isActiveWatching(i));
   const waitingAll = items.filter(i => isWaiting(i));
   const wantAll = items.filter(i => i.status === 'watchlist');
@@ -3201,6 +3268,7 @@ function renderWatchlist() {
             <div class="row-meta">
               <span>${i.year || '—'} · ${kindLabel(i)}${seasonsRated ? ` · ${seasonsRated}S rated` : ''}</span>
               ${compactWorldPills(i)}
+              ${providerBadge(i)}
               ${compactReactionBadge(i, i.id)}
               ${i.recBy ? recPill(i) : ''}
             </div>
@@ -5499,6 +5567,7 @@ function renderDetail() {
         <div class="row-meta">${e.year || 'Year Unknown'}${e.type === 'TV' && e.seasonCount ? ' · ' + e.seasonCount + ' Season' + (e.seasonCount === 1 ? '' : 's') : ''}${length}</div>
         ${genreLine ? `<div class="row-meta">${esc(genreLine)}</div>` : ''}
         <div class="world-row">${worldChips(e)}</div>
+        ${providersLine(e) ? `<div class="row-meta" style="margin-top:5px"><span class="meta-pill provider">📺 ${esc(providersLine(e))}</span></div>` : ''}
         ${(showStatusLine(e) || (e.type === 'Movie' && e.releaseDate && e.releaseDate > today())) ? `<div class="row-meta" style="margin-top:5px"><span class="meta-pill release">${esc(e.type === 'Movie' && e.releaseDate && e.releaseDate > today() ? 'In Theaters ' + fmtDateNice(e.releaseDate, true) : showStatusLine(e))}</span></div>` : ''}
         ${saved && watchedBeforeBadge(item) ? `<div class="row-meta" style="margin-top:5px"><span class="meta-pill" style="color:#4ade80;border-color:#4ade80">${esc(watchedBeforeBadge(item))}</span></div>` : ''}
         ${saved ? versusLine(item) : ''}
