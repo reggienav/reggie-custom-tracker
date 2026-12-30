@@ -1589,13 +1589,20 @@
 
 <script>
 // =====================================================================
-// REGGIE'S TRACKER v5.2: movies, TV Shows and anime.
+// REGGIE'S TRACKER v5.3: movies, TV Shows and anime.
 // Single drop-in HTML file. 100% compatible with existing localStorage,
 // Firebase Realtime Database (reggie_tracker), and Marvel tracker sync.
 // =====================================================================
 
-const APP_VERSION = '5.2';
+const APP_VERSION = '5.3';
 const APP_UPDATES = [
+  { version: '5.3', date: 'Dec 30, 2026', title: 'Advanced Filters, Export, Poster Picker, Catch-Up And Endings', changes: [
+    "Advanced Filters in Lists: runtime (fits before bed), decade, service, rating, status and type — save your favorite filters as buttons.",
+    "Export CSV or a full backup file anytime, with a weekly backup reminder on Home. Your data, in a file you own.",
+    "Custom Poster Picker: choose which poster art any title uses.",
+    "Catch-Up Recap: previously-on summaries for seasons you already finished. Spoiler-safe, nothing ahead revealed.",
+    "Ending Indicator: mark ended shows Complete Ending or Canceled On A Cliffhanger so you never start a story that never resolves."
+  ] },
   { version: '5.2', date: 'Dec 30, 2026', title: 'Wrapped, Franchises, Four Favorites, Goals And Spoiler Shield', changes: [
     "Year In Review Wrapped in Stats: hours, top rated, how often you and Meghan agree, most rewatched, streak — with a Share button.",
     "Franchise Completion: MCU, X-Men, Dexter and more, with progress bars and what is still to watch.",
@@ -7504,6 +7511,8 @@ function toggleExtra(which, id) {
   extraOpen[k] = !extraOpen[k];
   renderDetail();
   if (extraOpen[k] && (which === 'cast' || which === 'trailer' || which === 'similar')) loadExtra(which, id);
+  if (extraOpen[k] && which === 'catchup' && typeof loadCatchUp === 'function') loadCatchUp(id);
+  if (extraOpen[k] && which === 'posters' && typeof loadPosters === 'function') loadPosters(id);
 }
 function mediaOf(e) { return e.type === 'TV' ? 'tv' : 'movie'; }
 async function loadExtra(which, id) {
@@ -7762,6 +7771,7 @@ function renderHome() {
       <div class="stat-tile"><b>${items.filter(i => i.status === 'watched').length}</b><span>Watched</span></div>
     </div>
     ${goal}
+    ${typeof backupNudgeHtml === 'function' ? backupNudgeHtml() : ''}
     ${cont.length ? `<h2 class="row-head">▶ Continue Watching</h2><div class="scroller">${cont.map(i => homeCard(i)).join('')}</div>` : ''}
     ${week.length ? `<h2 class="row-head">📅 Dropping This Week</h2><div class="rows">${week.map(x => `<div class="row watching-row"><div class="poster" onclick="openDetail('${esc(x.i.id)}')">${posterImg(x.i, true)}</div><div class="row-body"><div class="row-top"><div class="row-title" onclick="openDetail('${esc(x.i.id)}')">${esc(x.i.title)}</div><span class="up-date">${esc(fmtDateNice(x.date, true))}</span></div><div class="row-meta"><span class="meta-pill release">${esc(x.label)}</span></div></div></div>`).join('')}</div>` : ''}
     ${fav}
@@ -7962,7 +7972,7 @@ function renderListsReal() {
       ${tagFilter ? `<div class="rows">${items.filter(i => (i.tags || []).indexOf(tagFilter) !== -1).map(i => `<div class="row"><div class="poster" onclick="openDetail('${esc(i.id)}')">${posterImg(i, true)}</div><div class="row-body"><div class="row-title" onclick="openDetail('${esc(i.id)}')">${esc(i.title)}</div><div class="row-meta"><span>${i.year || ''} · ${kindLabel(i)} · ${i.status === 'watched' ? 'Watched' : i.status === 'watching' ? 'Watching' : 'Want To Watch'}</span></div></div></div>`).join('')}</div>` : ''}` : ''}
     <h2 class="row-head">📖 Watch Diary</h2>
     <div style="margin-bottom:10px"><button class="btn small gold-soft" onclick="addDiaryManual()">+ Log Something Manually</button></div>
-    <div class="rows">${diaryHtml(80)}</div>`;
+    <div class="rows">${diaryHtml(80)}</div>${typeof advFiltersHtml === 'function' ? advFiltersHtml() : ''}`;
 }
 
 
@@ -8108,6 +8118,183 @@ function statsExtras2() {
      <div class="card" style="margin-top:12px"><b>🛡 Spoiler Shield: ${extras().spoilerShield ? 'On' : 'Off'}</b>
      <p class="note" style="margin:6px 0 10px">Blurs synopses and upcoming episode names for things you have not watched yet. Tap to reveal.</p>
      <button class="btn small ${extras().spoilerShield ? 'primary' : ''}" onclick="toggleSpoilerShield()">${extras().spoilerShield ? 'Turn Spoiler Shield Off' : 'Turn Spoiler Shield On'}</button></div>`;
+}
+
+
+// ================= v5.3: ADVANCED FILTERS, CSV/BACKUP, POSTER PICKER, CATCH-UP, ENDING =================
+let advFilter = { maxRuntime: 0, decade: 0, service: '', minRating: 0, status: 'all', kind: 'all' };
+function applyAdvFilter(list, f) {
+  f = f || advFilter;
+  return list.filter(i => {
+    if (f.status !== 'all' && i.status !== f.status) return false;
+    if (f.kind !== 'all' && kindOf(i) !== f.kind) return false;
+    if (f.maxRuntime && i.type === 'Movie' && (i.runtime || 999) > f.maxRuntime) return false;
+    if (f.decade && Math.floor((i.year || 0) / 10) * 10 !== f.decade) return false;
+    if (f.minRating && !(isNum(i.my) && i.my >= f.minRating)) return false;
+    if (f.service && !cleanProviders(i.providers).some(p => p.toLowerCase().indexOf(f.service.toLowerCase().split(' ')[0]) !== -1)) return false;
+    return true;
+  });
+}
+function setAdv(field, value) {
+  advFilter[field] = ['maxRuntime', 'decade', 'minRating'].includes(field) ? Number(value) || 0 : value;
+  renderAll();
+}
+function saveAdvFilter() {
+  if (guard()) return;
+  const name = prompt('Name This Filter', 'Fits Before Bed');
+  if (!name || !name.trim()) return;
+  extras().savedFilters.push({ name: name.trim().slice(0, 40), f: Object.assign({}, advFilter) });
+  saveExtras(); renderAll(); toast('Filter Saved ✓');
+}
+function loadAdvFilter(n) {
+  const f = extras().savedFilters[n];
+  if (!f) return;
+  advFilter = Object.assign({ maxRuntime: 0, decade: 0, service: '', minRating: 0, status: 'all', kind: 'all' }, f.f);
+  renderAll();
+}
+function deleteAdvFilter(n) {
+  extras().savedFilters.splice(n, 1);
+  saveExtras(); renderAll();
+}
+function advFiltersHtml() {
+  const results = applyAdvFilter(items.slice());
+  const decades = [...new Set(items.map(i => i.year ? Math.floor(i.year / 10) * 10 : 0).filter(Boolean))].sort();
+  const sel = (field, label, opts) => `<div><span class="label">${label}</span><select class="field" style="width:100%" onchange="setAdv('${field}',this.value)">${opts.map(o => `<option value="${o[0]}" ${String(advFilter[field]) === String(o[0]) ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></div>`;
+  return `<h2 class="row-head">🔎 Advanced Filters</h2><div class="card">
+    <div class="filter-grid">
+      ${sel('status', 'Status', [['all', 'All Statuses'], ['watched', 'Watched'], ['watching', 'Watching'], ['watchlist', 'Want To Watch']])}
+      ${sel('kind', 'Type', [['all', 'Everything'], ['Movie', 'Movies'], ['TV', 'TV Shows'], ['Anime', 'Anime']])}
+      ${sel('maxRuntime', 'Movie Runtime', [[0, 'Any Length'], [90, 'Under 90 Min'], [120, 'Under 2 Hours'], [150, 'Under 2.5 Hours']])}
+      ${sel('decade', 'Decade', [[0, 'Any Decade']].concat(decades.map(d => [d, d + 's'])))}
+      ${sel('minRating', 'My Rating', [[0, 'Any Rating'], [7, '7.0+'], [8, '8.0+'], [9, '9.0+']])}
+      ${sel('service', 'Service', [['', 'Any Service']].concat(COMMON_SERVICES.map(s => [s, s])))}
+    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin:12px 0">
+      <button class="btn small gold-soft" onclick="saveAdvFilter()">💾 Save This Filter</button>
+      ${extras().savedFilters.map((f, n) => `<span><button class="chip" onclick="loadAdvFilter(${n})">${esc(f.name)}</button><button class="btn xs" title="Delete Saved Filter" onclick="deleteAdvFilter(${n})">✕</button></span>`).join('')}
+    </div>
+    <p class="note">${results.length} Match${results.length === 1 ? '' : 'es'}</p>
+    <div class="scroller">${results.slice(0, 30).map(i => homeCard(i, (i.year || '') + ' · ' + kindLabel(i) + (i.runtime ? ' · ' + fmtLen(i.runtime) : ''))).join('') || '<p class="note">Nothing Matches. Loosen A Filter.</p>'}</div>
+  </div>
+  <h2 class="row-head">💾 Export And Backup</h2><div class="card">
+    <p class="note" style="margin:0 0 10px">Your data lives in Firebase and this browser, but a file you own is forever. ${extras().lastBackup ? 'Last Backup: ' + esc(fmtDateNice(new Date(extras().lastBackup).toISOString().slice(0, 10), true)) + '.' : 'No Backup Downloaded Yet.'}</p>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <button class="btn small primary" onclick="exportCsv()">⬇ Export CSV</button>
+      <button class="btn small gold-soft" onclick="exportFullBackup()">⬇ Full Backup File</button>
+    </div>
+    <p class="note" style="margin:10px 0 0">Auto-Backup Reminder: if it has been over a week, Home will nudge you. Browsers need your tap to download a file, so it can never happen silently behind your back.</p>
+  </div>`;
+}
+function csvCell(v) { return '"' + String(v === null || v === undefined ? '' : v).replace(/"/g, '""') + '"'; }
+function buildCsv() {
+  const head = ['Title', 'Year', 'Type', 'Status', 'My Rating', 'Meghan Rating', 'Watched On', 'Watch Count', 'Runtime Min', 'Tags', 'Providers', 'Notes'];
+  const rows = items.map(i => [i.title, i.year || '', kindLabel(i), i.dropped ? 'Dropped' : i.onHold ? 'On Hold' : i.waiting ? 'Waiting' : i.status,
+    isNum(i.my) ? i.my : '', isNum(i.meghan) ? i.meghan : '', i.watchedOn || '', watchCountOf(i), i.runtime || '',
+    (i.tags || []).join('; '), cleanProviders(i.providers).join('; '), i.notes || '']);
+  return [head].concat(rows).map(r => r.map(csvCell).join(',')).join('\n');
+}
+function downloadFile(name, text, type) {
+  const blob = new Blob([text], { type: type || 'text/plain' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+function exportCsv() {
+  downloadFile('reggie-tracker-' + today() + '.csv', buildCsv(), 'text/csv');
+  extras().lastBackup = Date.now(); saveExtras();
+  toast('CSV Downloaded ✓');
+}
+function exportFullBackup() {
+  downloadFile('reggie-tracker-backup-' + today() + '.json',
+    JSON.stringify({ app: 'reggie-tracker', version: APP_VERSION, items, plans: typeof plans !== 'undefined' ? plans : [], extras: extras() }, null, 2),
+    'application/json');
+  extras().lastBackup = Date.now(); saveExtras();
+  toast('Full Backup Downloaded ✓');
+}
+function backupNudgeHtml() {
+  const last = extras().lastBackup || 0;
+  if (last && Date.now() - last < 7 * 86400000) return '';
+  return `<div class="card" style="margin-top:12px"><b>💾 Backup Reminder</b>
+    <p class="note" style="margin:6px 0 10px">${last ? 'It has been over a week since your last backup file.' : 'Download one backup file you own, just in case.'}</p>
+    <button class="btn small gold-soft" onclick="exportFullBackup();renderAll()">Download Backup Now</button></div>`;
+}
+// ---- Ending Indicator ----
+function endingBlock(item) {
+  if (!item || item.type !== 'TV') return '';
+  const ended = /ended|canceled|cancelled/i.test(item.showStatus || '');
+  if (!ended && !item.ending) return '';
+  const dis = locked ? 'disabled' : '';
+  const label = item.ending === 'complete' ? '✅ Complete Ending — Story Resolves'
+    : item.ending === 'cliffhanger' ? '⚠️ Canceled On A Cliffhanger — No Resolution'
+    : 'Ending Unknown — Mark It So Future You Knows';
+  return `<div class="section panel"><div class="rec-line" style="flex-wrap:wrap"><b>${label}</b>
+    <span style="display:flex;gap:6px">
+      <button class="btn xs ${item.ending === 'complete' ? 'primary' : ''}" ${dis} onclick="setEnding('${esc(item.id)}','complete')">Complete</button>
+      <button class="btn xs ${item.ending === 'cliffhanger' ? 'primary' : ''}" ${dis} onclick="setEnding('${esc(item.id)}','cliffhanger')">Cliffhanger</button>
+      ${item.ending ? `<button class="btn xs" ${dis} onclick="setEnding('${esc(item.id)}','')">Clear</button>` : ''}
+    </span></div></div>`;
+}
+function setEnding(id, v) {
+  const item = items.find(i => i.id === id); if (!item || guard()) return;
+  item.ending = item.ending === v ? '' : v;
+  persist(); renderAll(); renderDetail();
+  toast(item.ending ? 'Ending Marked ✓' : 'Ending Cleared');
+}
+// ---- Catch-Up Recap (finished seasons only, spoiler-safe) ----
+function catchUpBlock(item) {
+  if (!item || item.type !== 'TV') return '';
+  const finished = Math.max(0, (item.waiting ? item.curSeason - 1 : item.curSeason - 1));
+  if (finished < 1 && item.status !== 'watched') return '';
+  const season = Math.max(1, finished || seasonTotal(item) || 1);
+  const cache = extraCache['catchup:' + item.id];
+  const body = cache && cache.eps
+    ? `<div class="panel"><div class="note" style="margin-bottom:8px">Previously On Season ${season} — only seasons you finished, nothing ahead spoiled.</div>${cache.eps.map(e => `<div style="margin-bottom:10px"><b>E${e.n} · ${esc(e.t)}</b>${e.o ? `<div class="note">${esc(e.o)}</div>` : ''}</div>`).join('')}</div>`
+    : `<div class="panel"><p class="note">${cache && cache.error ? 'No Recap Available For This Show.' : settings.tmdb ? 'Loading Recap…' : 'Add Your TMDB Key In Menu For Catch-Up Recaps.'}</p></div>`;
+  return extraSection('catchup', item.id, 'Catch-Up Recap · Season ' + season, body);
+}
+async function loadCatchUp(id) {
+  const item = items.find(i => i.id === id); if (!item || !settings.tmdb) return;
+  const k = 'catchup:' + id;
+  if (extraCache[k]) return;
+  extraCache[k] = { loading: true };
+  try {
+    if (!item.tmdb && !(await tmdbLink(item))) throw new Error('No Match');
+    const season = Math.max(1, (item.curSeason || 2) - 1);
+    const d = await tmdb('/tv/' + item.tmdb + '/season/' + season);
+    extraCache[k] = { eps: (d.episodes || []).map(x => ({ n: x.episode_number, t: x.name || '', o: x.overview || '' })) };
+  } catch (e) { extraCache[k] = { error: true }; }
+  if (detailId === id) renderDetail();
+}
+// ---- Custom Poster Picker ----
+function posterPickerBlock(item) {
+  if (!item) return '';
+  const cache = extraCache['posters:' + item.id];
+  const body = cache && cache.list && cache.list.length
+    ? `<div class="panel"><div class="note" style="margin-bottom:8px">Tap A Poster To Use It Everywhere.</div><div class="scroller">${cache.list.map(url => `<div class="continue-card" onclick="setPoster('${esc(item.id)}','${esc(url)}')"><div class="poster"><img src="${esc(url)}" alt="" loading="lazy" referrerpolicy="no-referrer"></div>${item.poster === url ? '<div class="continue-prov">✓ Current</div>' : ''}</div>`).join('')}</div></div>`
+    : `<div class="panel"><p class="note">${cache && cache.error ? 'No Alternate Posters Found.' : settings.tmdb ? 'Loading Posters…' : 'Add Your TMDB Key In Menu To Pick Poster Art.'}</p></div>`;
+  return extraSection('posters', item.id, 'Custom Poster', body);
+}
+async function loadPosters(id) {
+  const e = getEntry(id); if (!e || !settings.tmdb) return;
+  const k = 'posters:' + id;
+  if (extraCache[k]) return;
+  extraCache[k] = { loading: true };
+  try {
+    if (!e.tmdb && !(await tmdbLink(e))) throw new Error('No Match');
+    const d = await tmdb('/' + mediaOf(e) + '/' + e.tmdb + '/images', { include_image_language: 'en,null' });
+    extraCache[k] = { list: (d.posters || []).slice(0, 20).map(p => TMDB_IMG + p.file_path) };
+  } catch (err) { extraCache[k] = { error: true }; }
+  if (detailId === id) renderDetail();
+}
+function setPoster(id, url) {
+  const item = items.find(i => i.id === id); if (!item || guard()) return;
+  beginChange('Changed Poster For ' + item.title, 'edit', id);
+  item.poster = url; item.posterAuto = false;
+  posterBroken.delete(id);
+  persist(); renderAll(); renderDetail();
+  toast('Poster Updated ✓');
 }
 
 // ---------------------------------------------------------------- START
