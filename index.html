@@ -1347,6 +1347,26 @@
   .badges { flex-wrap: wrap; right: 7px; }
   .quick-rate-fab { color: #ffd257; }
   .quick-rate-fab:hover { color: var(--me-ink); }
+
+.person-row{display:flex;gap:8px;overflow-x:auto;padding:6px 0 10px;-webkit-overflow-scrolling:touch}
+.person-chip{flex:0 0 auto;display:flex;align-items:center;gap:8px;background:var(--panel2,#1a2030);border:1px solid var(--border,#2a3247);border-radius:14px;padding:6px 12px 6px 6px;color:inherit;text-align:left;cursor:pointer}
+.person-chip img{width:40px;height:40px;border-radius:10px;object-fit:cover}
+.person-chip b{display:block;font-size:13px;white-space:nowrap}
+.person-chip small{display:block;color:var(--muted);font-size:11px;white-space:nowrap;max-width:150px;overflow:hidden;text-overflow:ellipsis}
+.person-blank{width:40px;height:40px;display:grid;place-items:center;font-size:20px}
+.trailer-frame{position:relative;padding-top:56.25%;border-radius:14px;overflow:hidden;background:#000}
+.trailer-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.heatmap{display:grid;grid-template-rows:repeat(7,9px);grid-auto-flow:column;gap:2px;overflow-x:auto;padding:4px 0}
+.heat{width:9px;height:9px;border-radius:2px;background:rgba(255,255,255,.07)}
+.heat.h1{background:rgba(45,212,191,.45)}.heat.h2{background:rgba(45,212,191,.75)}.heat.h3{background:#2dd4bf}
+.scroller{display:flex;gap:12px;overflow-x:auto;padding:4px 2px 12px;-webkit-overflow-scrolling:touch}
+.fav-row{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.spoiler-blur{filter:blur(6px);cursor:pointer}
+.list-card{cursor:pointer}
+.progress-track{height:8px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden}
+.progress-track i{display:block;height:100%;background:linear-gradient(90deg,var(--accent,#f0b940),#2dd4bf)}
+.wrap-card{border-radius:20px;padding:22px;background:linear-gradient(145deg,#1c2333,#11151f);border:1px solid rgba(240,185,64,.35);margin-bottom:14px}
+@media(max-width:640px){.tabs{overflow-x:auto}.tab{flex:1 0 auto;padding-left:10px;padding-right:10px}}
 </style>
 </head>
 <body>
@@ -1382,35 +1402,7 @@
   </div>
   <div class="top-nav-row">
     <div class="wrap">
-      <nav class="tabs" id="tabs" aria-label="Main Navigation">
-        <button class="tab on" id="tab-library" onclick="setTab('library')">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
-          <span>Watched</span>
-        </button>
-        <button class="tab" id="tab-watchlist" onclick="setTab('watchlist')">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg>
-          <span>Watchlist</span>
-          <span class="count" id="watchlistCount">0</span>
-          <span id="watchingNavDot" class="tab-dot hidden" title="Currently Watching"></span>
-        </button>
-        <button class="tab" id="tab-plan" onclick="setTab('plan')">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4 6.8 6.8 0 0 0 20 14.5z"/></svg>
-          <span>Plan</span>
-          <span id="planNavDot" class="tab-dot hidden" title="A Plan Is Running"></span>
-        </button>
-        <button class="tab" id="tab-foryou" onclick="setTab('foryou')">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.4 5.6L20 9.3l-4.3 3.9L17 19l-5-3-5 3 1.3-5.8L4 9.3l5.6-.7z"/></svg>
-          <span>For You</span>
-        </button>
-        <button class="tab" id="tab-search" onclick="setTab('search')">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-          <span>Search</span>
-        </button>
-        <button class="tab" id="tab-stats" onclick="setTab('stats')">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
-          <span>Stats</span>
-        </button>
-      </nav>
+      <nav class="tabs" id="tabs" aria-label="Main Navigation"><button class="tab" id="tab-home" onclick="setTab('home')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg><span>Home</span></button><button class="tab" id="tab-watchlist" onclick="setTab('watchlist')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg><span>Watching</span><span class="count" id="watchlistCount">0</span><span id="watchingNavDot" class="tab-dot hidden" title="Currently Watching"></span></button><button class="tab" id="tab-lists" onclick="setTab('lists')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg><span>Lists</span></button><button class="tab" id="tab-plan" onclick="setTab('plan')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4 6.8 6.8 0 0 0 20 14.5z"/></svg><span>Plan</span><span id="planNavDot" class="tab-dot hidden" title="A Plan Is Running"></span></button><button class="tab" id="tab-stats" onclick="setTab('stats')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Stats</span></button><button class="tab" id="tab-search" onclick="setTab('search')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><span>Search</span></button></nav>
     </div>
   </div>
   <button id="liveBar" class="live-bar hidden"></button>
@@ -1419,8 +1411,10 @@
 
 <main class="wrap">
 
+  <section id="view-home"><div id="homeBody"></div></section>
+  <section id="view-lists" class="hidden"><div id="listsBody"></div></section>
   <!-- WATCHED / LIBRARY -->
-  <section id="view-library">
+  <section id="view-library" class="hidden">
     <div class="strip four">
       <div class="stat-tile gold"><b id="statCount">0</b><span>Watched</span></div>
       <div class="stat-tile"><b id="statAvg">-</b><span id="statAvgLabel">My Average</span></div>
@@ -1595,13 +1589,20 @@
 
 <script>
 // =====================================================================
-// REGGIE'S TRACKER v4.9: movies, TV Shows and anime.
+// REGGIE'S TRACKER v5.0: movies, TV Shows and anime.
 // Single drop-in HTML file. 100% compatible with existing localStorage,
 // Firebase Realtime Database (reggie_tracker), and Marvel tracker sync.
 // =====================================================================
 
-const APP_VERSION = '4.9';
+const APP_VERSION = '5.0';
 const APP_UPDATES = [
+  { version: '5.0', date: 'Dec 30, 2026', title: 'New Home Layout, Cast, Trailers And Time Invested', changes: [
+    "Brand new layout: Home, Watching, Lists, Plan, Stats, Search. Home shows Continue Watching, what is Dropping This Week, your stats strip, lists and For You picks.",
+    "Every title now has collapsible Cast And Crew (tap a person for their titles in your tracker and their top work), Trailer, and More Like This with one-tap add.",
+    "Stats now tracks Time Invested: total hours, movie vs TV hours, episodes watched, day streak and a 365-day heatmap, plus Most Watched Actors and Directors.",
+    "Dropped and On Hold: quit or pause a show without deleting it or pretending you finished.",
+    "Episode Notes: after an episode, tap an emotion, name your favorite character, leave one line."
+  ] },
   { version: '4.9', date: 'Dec 30, 2026', title: 'Install As An App', changes: [
     "The tracker is now a real installable app: in Chrome, tap the three dots, then Install App, and it lands on your home screen with its own icon, full screen, no browser bars.",
     "It also loads instantly and opens offline for your saved list; ratings and sync still need internet."
@@ -1771,7 +1772,7 @@ let items = [];
 let candidates = {};
 let settings = { tmdb: '', omdb: '', yt: '', channels: [], hidden: [] };
 let dataVersion = 0;
-let tab = 'library';
+let tab = 'home';
 let sortBy = 'recent';
 let filterBy = 'all';
 let ratingFilter = 'all';
@@ -1918,6 +1919,28 @@ function cleanProviders(raw) {
   raw.forEach(x => { const v = String(x || '').trim().slice(0, 40); if (v && out.indexOf(v) === -1) out.push(v); });
   return out.slice(0, 6);
 }
+function cleanEpNotes(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object') return out;
+  Object.keys(raw).slice(0, 500).forEach(k => {
+    if (!/^s\d{1,3}e\d{1,4}$/.test(k) || !raw[k] || typeof raw[k] !== 'object') return;
+    const v = { emotion: strOf(raw[k].emotion, 40), fav: strOf(raw[k].fav, 80), note: strOf(raw[k].note, 200) };
+    if (v.emotion || v.fav || v.note) out[k] = v;
+  });
+  return out;
+}
+function cleanPeople(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(p => p && typeof p.name === 'string' && p.name.trim()).slice(0, 20).map(p => ({
+    id: Number(p.id) || 0, name: p.name.slice(0, 80), character: strOf(p.character, 80),
+    profile: /^https?:/.test(p.profile || '') ? p.profile : '' }));
+}
+function cleanTags(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  raw.forEach(t => { const v = String(t || '').trim().slice(0, 30); if (v && out.indexOf(v) === -1) out.push(v); });
+  return out.slice(0, 20);
+}
 function normalizeItem(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const id = String(raw.id || '').replace(/[^A-Za-z0-9_-]/g, '');
@@ -1951,6 +1974,13 @@ function normalizeItem(raw) {
     nextEpName: strOf(raw.nextEpName, 120),
     nextDropCount: Math.max(0, Math.min(99, Number(raw.nextDropCount) || 0)),
     providers: cleanProviders(raw.providers),
+    dropped: Boolean(raw.dropped),
+    onHold: Boolean(raw.onHold),
+    epNotes: cleanEpNotes(raw.epNotes),
+    cast: cleanPeople(raw.cast),
+    directors: cleanPeople(raw.directors),
+    tags: cleanTags(raw.tags),
+    ending: ['complete', 'cliffhanger', ''].includes(raw.ending) ? raw.ending : '',
     etaDate: dateOr(raw.etaDate),
     etaLabel: strOf(raw.etaLabel, 80),
     finalSeason: Math.max(0, Math.min(200, Number(raw.finalSeason) || 0)),
@@ -2031,7 +2061,7 @@ function fmtDateNice(iso, withYear) {
 }
 function isWaiting(i) { return i && i.status === 'watching' && i.waiting; }
 function isRewatching(i) { return i && i.status === 'watched' && i.rewatching; }
-function isActiveWatching(i) { return i && ((i.status === 'watching' && !i.waiting) || isRewatching(i)); }
+function isActiveWatching(i) { return i && !i.dropped && !i.onHold && ((i.status === 'watching' && !i.waiting) || isRewatching(i)); }
 function watchCountOf(i) { return Math.max(i.watchCount || 0, i.status === 'watched' ? 1 : 0); }
 function rewatchLabel(i) {
   const n = watchCountOf(i);
@@ -2338,14 +2368,14 @@ function tmdbToCandidate(r, mediaHint) {
     tmdbScore: r.vote_count >= 20 && isNum(r.vote_average) ? round1(r.vote_average) : null,
     imdb: null, rt: null, imdbId: '', wd: '', seasonCount: 0,
     showStatus: '', releaseDate: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : '',
-    seasonEpisodes: {}, seasonWatchCounts: {}, nextEpSeason: 0, nextEpNumber: 0, nextEpDate: '', nextEpName: '', nextDropCount: 0, providers: []
+    seasonEpisodes: {}, seasonWatchCounts: {}, nextEpSeason: 0, nextEpNumber: 0, nextEpDate: '', nextEpName: '', nextDropCount: 0, providers: [], dropped: false, onHold: false, epNotes: {}, cast: [], directors: [], tags: [], ending: ''
   };
 }
 function remember(c) {
   if (!c) return null;
   const old = candidates[c.id];
   if (old) { ['imdb', 'rt', 'imdbId', 'seasonCount', 'because', 'against', 'runtime', 'showStatus', 'releaseDate', 'seasonEpisodes', 'nextEpSeason', 'nextEpNumber', 'nextEpDate', 'nextEpName', 'nextDropCount'].forEach(k => { if (old[k] && !c[k]) c[k] = old[k]; });
-    if ((old.providers || []).length && !(c.providers || []).length) c.providers = old.providers; }
+    if ((old.providers || []).length && !(c.providers || []).length) c.providers = old.providers; ['cast','directors','tags'].forEach(k => { if ((old[k]||[]).length && !(c[k]||[]).length) c[k]=old[k]; }); if (old.ending && !c.ending) c.ending = old.ending; }
   candidates[c.id] = c;
   return c;
 }
@@ -4303,7 +4333,8 @@ function cleanSettings(raw) {
   return {
     tmdb: str(s.tmdb), omdb: str(s.omdb), yt: str(s.yt),
     channels: list.filter(c => c && typeof c.name === 'string' && c.name.trim()).map(c => ({ id: /^UC[A-Za-z0-9_-]{22}$/.test(c.id || '') ? c.id : '', name: c.name.trim() })).slice(0, 12),
-    hidden: (Array.isArray(s.hidden) ? s.hidden : []).filter(x => /^(mv|tv)\d+$/.test(x)).slice(-400)
+    hidden: (Array.isArray(s.hidden) ? s.hidden : []).filter(x => /^(mv|tv)\d+$/.test(x)).slice(-400),
+    extras: cleanExtras(s.extras)
   };
 }
 async function syncSettings() {
@@ -4318,6 +4349,7 @@ async function syncSettings() {
       if (!settings.channels.some(c => (rc.id && c.id === rc.id) || c.name.toLowerCase() === rc.name.toLowerCase())) settings.channels.push(rc);
     });
     remote.hidden.forEach(x => { if (settings.hidden.indexOf(x) === -1) settings.hidden.push(x); });
+    if (remote.extras && remote.extras.at > extras().at) settings.extras = remote.extras;
     if (JSON.stringify(settings) !== before) {
       saveSettings(true);
       reactionCache.clear();
@@ -5648,6 +5680,7 @@ function renderDetail() {
       ${e.desc ? `<p class="note" style="color:var(--text);margin:16px 0 0">${esc(e.desc)}</p>` : ''}
       ${match}
       <div class="section">${ratingWidget('detail', 'my', null, 0, 'Seen it? Rate it to add it')}</div>
+      ${extraDetailHtml(e, null)}
       ${youtubeBlock(e)}`;
     updateHistoryUi();
     return;
@@ -5723,6 +5756,7 @@ function renderDetail() {
     ${peopleBlock('detail', item, showMeg)}
     <div class="sec-title">Recommended By</div>
     <div class="panel rec-line"><b>${item.recBy ? esc(recText(item)) : '<span class="note">Nobody Yet</span>'}</b><button class="btn xs" ${dis} onclick="openRec('${id}')">${item.recBy ? 'Change' : 'Add'}</button></div>
+    ${extraDetailHtml(e, item)}
     ${youtubeBlock(e)}
     <div class="sec-title"><button class="btn xs" onclick="toggleDetailSection('notes')" aria-expanded="${notesOpen}">${notesOpen ? '▾' : '▸'} Notes${item.notes ? ' · Saved' : ''}</button><span class="note">Tap To ${notesOpen ? 'Close' : 'Open'}</span></div>
     ${notesOpen ? `<textarea class="field" placeholder="What did you think?" aria-label="Notes" ${dis} onchange="setField('notes', this.value);toast('Note Saved ✓')">${esc(item.notes)}</textarea>` : ''}
@@ -6395,9 +6429,9 @@ function closeSheet() { $('sheetScrim').classList.add('hidden'); pick = null; sy
 function sheetHead(title) { return `<div class="sheet-head"><h2>${title}</h2><button class="x" onclick="closeSheet()" aria-label="Close">✕</button></div>`; }
 function setTab(name) {
   tab = name;
-  ['library', 'watchlist', 'plan', 'foryou', 'search', 'stats'].forEach(t => {
-    $('view-' + t).classList.toggle('hidden', t !== name);
-    $('tab-' + t).classList.toggle('on', t === name);
+  ['home', 'lists', 'library', 'watchlist', 'plan', 'foryou', 'search', 'stats'].forEach(t => {
+    const v = $('view-' + t); if (v) v.classList.toggle('hidden', t !== name);
+    const b = $('tab-' + t); if (b) b.classList.toggle('on', t === name);
   });
   renderAll();
   window.scrollTo(0, 0);
@@ -6406,10 +6440,12 @@ function setTab(name) {
 }
 function renderAll() {
   renderLibrary();
+  if (tab === 'home') renderHome();
+  if (tab === 'lists') renderLists();
   if (tab === 'watchlist') renderWatchlist();
   if (tab === 'plan') renderPlan();
   if (tab === 'search') renderSearch();
-  if (tab === 'stats') renderStats();
+  if (tab === 'stats') { renderStats(); appendStatsExtras(); }
   if (tab === 'foryou') renderForYou();
   renderLiveBar();
 }
@@ -7420,6 +7456,306 @@ function listInfo(i) {
     ${row('My Notes', esc(i.notes))}
     <button class="btn small" onclick="openDetail('${esc(i.id)}')">Open full page</button>
   </div>`;
+}
+
+
+// ================= v5.0: HOME LAYOUT, CAST, TRAILERS, TIME, DROPPED, SIMILAR, EP NOTES =================
+function cleanExtras(raw) {
+  const x = raw && typeof raw === 'object' ? raw : {};
+  const arr = (v, n) => (Array.isArray(v) ? v.slice(0, n || 500) : []);
+  return {
+    at: Number(x.at) || 0,
+    lists: arr(x.lists, 100).filter(l => l && l.id && typeof l.name === 'string').map(l => ({
+      id: String(l.id).replace(/[^A-Za-z0-9_-]/g, ''), name: l.name.slice(0, 60), ranked: Boolean(l.ranked),
+      ids: arr(l.ids, 1000).map(String), at: Number(l.at) || 0 })),
+    diary: arr(x.diary, 3000).filter(d => d && d.date).map(d => ({
+      id: String(d.id || ''), date: dateOr(d.date), itemId: String(d.itemId || ''), title: strOf(d.title, 160),
+      kind: strOf(d.kind, 20), where: strOf(d.where, 60), withWho: strOf(d.withWho, 60), note: strOf(d.note, 200), at: Number(d.at) || 0 })).filter(d => d.date),
+    favorites: { me: arr(x.favorites && x.favorites.me, 4).map(String), meg: arr(x.favorites && x.favorites.meg, 4).map(String) },
+    services: arr(x.services, 30).map(s => String(s).slice(0, 40)),
+    goal: { year: Number(x.goal && x.goal.year) || 0, target: Math.max(0, Math.min(9999, Number(x.goal && x.goal.target) || 0)) },
+    spoilerShield: Boolean(x.spoilerShield),
+    savedFilters: arr(x.savedFilters, 30).filter(f => f && f.name).map(f => ({ name: String(f.name).slice(0, 40), f: f.f && typeof f.f === 'object' ? f.f : {} })),
+    lastBackup: Number(x.lastBackup) || 0
+  };
+}
+function extras() { if (!settings.extras) settings.extras = cleanExtras(null); return settings.extras; }
+function saveExtras() { extras().at = Date.now(); saveSettings(); }
+let extraOpen = {};
+let extraCache = {};
+function toggleExtra(which, id) {
+  const k = which + ':' + id;
+  extraOpen[k] = !extraOpen[k];
+  renderDetail();
+  if (extraOpen[k] && (which === 'cast' || which === 'trailer' || which === 'similar')) loadExtra(which, id);
+}
+function mediaOf(e) { return e.type === 'TV' ? 'tv' : 'movie'; }
+async function loadExtra(which, id) {
+  const e = getEntry(id); if (!e) return;
+  const k = which + ':' + id;
+  if (extraCache[k] || !settings.tmdb) return;
+  extraCache[k] = { loading: true };
+  try {
+    if (!e.tmdb) { const ok = await tmdbLink(e); if (!ok) throw new Error('No Match'); }
+    if (which === 'cast') {
+      const d = await tmdb('/' + mediaOf(e) + '/' + e.tmdb + '/credits');
+      const cast = (d.cast || []).slice(0, 15).map(p => ({ id: p.id, name: p.name, character: p.character || p.roles && p.roles[0] && p.roles[0].character || '', profile: p.profile_path ? TMDB_IMG + p.profile_path : '' }));
+      const dirs = (d.crew || []).filter(p => p.job === 'Director' || p.job === 'Creator' || p.job === 'Executive Producer').slice(0, 6)
+        .map(p => ({ id: p.id, name: p.name, character: p.job, profile: p.profile_path ? TMDB_IMG + p.profile_path : '' }));
+      e.cast = cast; e.directors = dirs;
+      extraCache[k] = { cast: cast, directors: dirs };
+      const saved = items.find(i => i.id === id);
+      if (saved) { saved.cast = cast; saved.directors = dirs; persist(); }
+    } else if (which === 'trailer') {
+      const d = await tmdb('/' + mediaOf(e) + '/' + e.tmdb + '/videos');
+      const vids = (d.results || []).filter(v => v.site === 'YouTube' && v.key)
+        .sort((a, b) => (b.type === 'Trailer') - (a.type === 'Trailer') || (b.official ? 1 : 0) - (a.official ? 1 : 0)).slice(0, 4);
+      extraCache[k] = { vids: vids };
+    } else if (which === 'similar') {
+      const d = await tmdb('/' + mediaOf(e) + '/' + e.tmdb + '/recommendations');
+      const list = (d.results || []).map(r => tmdbToCandidate(r, mediaOf(e))).filter(Boolean).slice(0, 12).map(remember);
+      extraCache[k] = { list: list };
+    }
+  } catch (err) { extraCache[k] = { error: true }; }
+  if (detailId === id) renderDetail();
+}
+function extraSection(which, id, title, bodyHtml) {
+  const open = Boolean(extraOpen[which + ':' + id]);
+  return `<div class="sec-title"><button class="btn xs" onclick="toggleExtra('${which}','${esc(id)}')" aria-expanded="${open}">${open ? '▾' : '▸'} ${title}</button><span class="note">Tap To ${open ? 'Close' : 'Open'}</span></div>` + (open ? bodyHtml : '');
+}
+function personChip(p) {
+  return `<button class="person-chip" onclick="openPerson(${Number(p.id) || 0},'${esc(String(p.name).replace(/'/g, ''))}')">
+    ${p.profile ? `<img src="${esc(p.profile)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="person-blank">👤</span>'}
+    <span><b>${esc(p.name)}</b>${p.character ? `<small>${esc(p.character)}</small>` : ''}</span></button>`;
+}
+async function openPerson(pid, name) {
+  const mine = items.filter(i => (i.cast || []).concat(i.directors || []).some(p => (pid && p.id === pid) || p.name === name));
+  let top = '';
+  openSheet(sheetHead(esc(name)) + `<div id="personBody">
+    <div class="sec-title">In Your Tracker (${mine.length})</div>
+    ${mine.length ? mine.map(i => `<button class="list-line" onclick="closeSheet();openDetail('${esc(i.id)}')"><span class="line-left"><img class="mini-thumb" src="${esc(posterUrl(i))}" alt=""><span class="line-text">${esc(i.title)} <span class="note">${i.year || ''}</span></span></span><b>${isNum(i.my) ? fmt(i.my) : ''}</b></button>`).join('') : '<p class="note">Nothing in your tracker with them yet. Open Cast And Crew on titles to fill this in.</p>'}
+    <div class="sec-title">Top Work</div><p class="note" id="personTop">Loading…</p></div>`);
+  if (pid && settings.tmdb) {
+    try {
+      const d = await tmdb('/person/' + pid + '/combined_credits');
+      const works = (d.cast || []).filter(r => r.poster_path && (r.media_type === 'movie' || r.media_type === 'tv'))
+        .sort((a, b) => (b.popularity || 0) - (a.popularity || 0)).slice(0, 12)
+        .map(r => tmdbToCandidate(r, r.media_type)).filter(Boolean).map(remember);
+      const host = $('personTop');
+      if (host) host.outerHTML = works.length ? `<div class="scroller">${works.map(c => `<div class="continue-card" onclick="closeSheet();openDetail('${esc(c.id)}')"><div class="poster">${posterImg(c, true)}</div><div class="continue-title">${esc(c.title)}</div><div class="continue-sub">${c.year || ''} · ${kindLabel(c)}</div></div>`).join('')}</div>` : '<p class="note">No Top Work Found.</p>';
+    } catch (e) { const h = $('personTop'); if (h) h.textContent = 'Could Not Load Top Work.'; }
+  } else { const h = $('personTop'); if (h) h.textContent = 'Add Your TMDB Key To See Their Top Work.'; }
+}
+function setDropped(id, which) {
+  if (guard()) return;
+  const item = items.find(i => i.id === id); if (!item) return;
+  beginChange((which === 'dropped' ? 'Dropped ' : 'Put On Hold ') + item.title, 'status', id);
+  const turningOn = !item[which];
+  item.dropped = which === 'dropped' ? turningOn : false;
+  item.onHold = which === 'onHold' ? turningOn : false;
+  if (turningOn) { item.waiting = false; }
+  addLog((turningOn ? (which === 'dropped' ? 'Dropped ' : 'Put On Hold ') : 'Resumed ') + item.title, 'status', id);
+  persist(); renderAll(); renderDetail();
+  toast(turningOn ? (which === 'dropped' ? 'Dropped — Kept In Your Tracker' : 'On Hold — Paused, Not Forgotten') : 'Back To Watching');
+}
+const EP_EMOTIONS = ['🔥 Fire', '😭 Emotional', '😂 Funny', '🤯 Mind Blown', '😱 Shocking', '🥱 Slow', '❤️ Loved It', '👎 Meh'];
+function epNoteKey(i) { return 's' + (i.curSeason || 1) + 'e' + Math.max(1, (i.curEpisode || 1)); }
+function setEpNote(id, field, value) {
+  if (guard()) return;
+  const item = items.find(i => i.id === id); if (!item) return;
+  item.epNotes = item.epNotes || {};
+  const k = epNoteKey(item);
+  item.epNotes[k] = Object.assign({}, item.epNotes[k]);
+  item.epNotes[k][field] = String(value || '').slice(0, 200);
+  if (!item.epNotes[k].emotion && !item.epNotes[k].note && !item.epNotes[k].fav) delete item.epNotes[k];
+  persist(); renderDetail();
+}
+function epNotesBlock(item, dis) {
+  if (!item || item.type !== 'TV') return '';
+  const k = epNoteKey(item);
+  const cur = (item.epNotes || {})[k] || {};
+  const past = Object.keys(item.epNotes || {}).filter(x => x !== k).sort().slice(-5).reverse();
+  const body = `<div class="panel">
+    <div class="note" style="margin-bottom:8px">For S${item.curSeason || 1} E${item.curEpisode || 1} — tap a feeling, name a favorite, leave one line.</div>
+    <div class="chips" style="margin:0 0 10px">${EP_EMOTIONS.map(e => `<button class="chip ${cur.emotion === e ? 'on' : ''}" ${dis} onclick="setEpNote('${esc(item.id)}','emotion','${cur.emotion === e ? '' : e}')">${e}</button>`).join('')}</div>
+    <div class="two">
+      <div><span class="label">Favorite Character</span><input class="field" style="width:100%" value="${esc(cur.fav || '')}" placeholder="Who Stole It?" ${dis} onchange="setEpNote('${esc(item.id)}','fav',this.value)"></div>
+      <div><span class="label">One-Line Note</span><input class="field" style="width:100%" value="${esc(cur.note || '')}" placeholder="That Ending Though…" ${dis} onchange="setEpNote('${esc(item.id)}','note',this.value)"></div>
+    </div>
+    ${past.length ? `<div class="note" style="margin-top:10px">${past.map(x => { const n = item.epNotes[x]; return `<div>${x.toUpperCase()}: ${esc([n.emotion, n.fav ? 'Fav ' + n.fav : '', n.note].filter(Boolean).join(' · '))}</div>`; }).join('')}</div>` : ''}
+  </div>`;
+  return extraSection('epnotes', item.id, 'Episode Notes And Emotions', body);
+}
+function extraDetailHtml(e, item) {
+  const id = e.id, dis = locked ? 'disabled' : '';
+  let html = '';
+  if (item) {
+    html += `<div class="section" style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn small ${item.dropped ? 'primary' : ''}" ${dis} onclick="setDropped('${esc(id)}','dropped')">${item.dropped ? '✕ Dropped — Tap To Resume' : '✕ Drop It'}</button>
+      <button class="btn small ${item.onHold ? 'primary' : ''}" ${dis} onclick="setDropped('${esc(id)}','onHold')">${item.onHold ? '⏸ On Hold — Tap To Resume' : '⏸ Put On Hold'}</button>
+      ${typeof listPickerBtn === 'function' ? listPickerBtn(item) : ''}
+      ${typeof tagsBlock === 'function' ? '' : ''}
+    </div>`;
+    if (typeof tagsBlock === 'function') html += tagsBlock(item);
+    if (typeof endingBlock === 'function') html += endingBlock(item);
+  }
+  // Cast And Crew
+  const castCache = extraCache['cast:' + id];
+  const cast = (castCache && castCache.cast) || e.cast || [];
+  const dirs = (castCache && castCache.directors) || e.directors || [];
+  html += extraSection('cast', id, 'Cast And Crew', cast.length || dirs.length
+    ? `<div class="panel">${dirs.length ? `<span class="label">Directed / Created By</span><div class="person-row">${dirs.map(personChip).join('')}</div>` : ''}<span class="label">Cast</span><div class="person-row">${cast.map(personChip).join('')}</div></div>`
+    : `<div class="panel"><p class="note">${castCache && castCache.loading ? 'Loading Cast…' : castCache && castCache.error ? 'Could Not Load Cast. Check Your TMDB Key.' : settings.tmdb ? 'Loading Cast…' : 'Add Your TMDB Key In Menu To See Cast And Crew.'}</p></div>`);
+  // Trailer
+  const tr = extraCache['trailer:' + id];
+  html += extraSection('trailer', id, 'Trailer', tr && tr.vids && tr.vids.length
+    ? `<div class="panel">${tr.vids.map(v => `<div style="margin-bottom:10px"><div class="trailer-frame"><iframe src="https://www.youtube-nocookie.com/embed/${esc(v.key)}" title="${esc(v.name || 'Trailer')}" loading="lazy" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div><div class="note">${esc(v.name || v.type || 'Trailer')}</div></div>`).join('')}</div>`
+    : `<div class="panel"><p class="note">${tr && tr.error ? 'No Trailer Found.' : settings.tmdb ? 'Loading Trailer…' : 'Add Your TMDB Key In Menu To Watch Trailers Here.'}</p></div>`);
+  // More Like This
+  const sim = extraCache['similar:' + id];
+  html += extraSection('similar', id, 'More Like This', sim && sim.list && sim.list.length
+    ? `<div class="scroller">${sim.list.map(c => { const saved = findSaved(c); return `<div class="continue-card"><div class="poster" onclick="openDetail('${esc(c.id)}')">${posterImg(c, true)}</div><div class="continue-title" onclick="openDetail('${esc(c.id)}')">${esc(c.title)}</div><div class="continue-sub">${c.year || ''} · ${kindLabel(c)}${isNum(c.tmdbScore) ? ' · ' + fmt(c.tmdbScore) : ''}</div>${saved ? `<div class="continue-prov">✓ In Your Tracker</div>` : `<button class="btn xs gold-soft" ${dis} onclick="addSimilar('${esc(c.id)}')">+ Want To Watch</button>`}</div>`; }).join('')}</div>`
+    : `<div class="panel"><p class="note">${sim && sim.error ? 'No Similar Titles Found.' : settings.tmdb ? 'Loading Similar Titles…' : 'Add Your TMDB Key In Menu For More Like This.'}</p></div>`);
+  if (item) html += epNotesBlock(item, dis);
+  if (typeof catchUpBlock === 'function' && item) html += catchUpBlock(item);
+  if (typeof posterPickerBlock === 'function' && item) html += posterPickerBlock(item);
+  return html;
+}
+function addSimilar(id) {
+  if (guard()) return;
+  const item = ensureSaved(id, 'watchlist');
+  if (!item) return;
+  beginChange('Added ' + item.title + ' To Want To Watch', 'add', id);
+  addLog('Added ' + item.title + ' To Want To Watch', 'add', id);
+  persist(); renderAll(); renderDetail();
+  toast('Added To Want To Watch ✓');
+}
+// ---- Time Invested ----
+function episodesWatchedOf(i) {
+  if (i.type !== 'TV') return 0;
+  const rated = Object.keys(i.episodes || {}).length;
+  let progress = 0;
+  const curS = i.curSeason || 0, curE = i.curEpisode || 0;
+  for (let s = 1; s < curS; s++) progress += epCountOf(i, s) || 0;
+  if (curS && curE) progress += Math.max(0, curE - 1);
+  if (i.status === 'watched' && !isRewatching(i)) {
+    let total = 0; const maxS = seasonTotal(i);
+    for (let s = 1; s <= maxS; s++) total += epCountOf(i, s) || 0;
+    progress = Math.max(progress, total);
+  }
+  return Math.max(rated, progress) * Math.max(1, watchCountOf(i) || 1);
+}
+function timeInvested() {
+  let movieMin = 0, tvMin = 0, eps = 0, movies = 0;
+  items.forEach(i => {
+    if (i.type === 'Movie') {
+      if (i.status === 'watched') { movies += Math.max(1, watchCountOf(i)); movieMin += (i.runtime || 110) * Math.max(1, watchCountOf(i)); }
+    } else {
+      const n = episodesWatchedOf(i);
+      eps += n; tvMin += n * (i.runtime || 45);
+    }
+  });
+  return { movieMin, tvMin, totalMin: movieMin + tvMin, eps, movies };
+}
+function watchDates() {
+  const set = {};
+  items.forEach(i => { if (i.watchedOn) set[i.watchedOn] = (set[i.watchedOn] || 0) + 1; });
+  (extras().diary || []).forEach(d => { if (d.date) set[d.date] = (set[d.date] || 0) + 1; });
+  return set;
+}
+function watchStreak() {
+  const set = watchDates();
+  let streak = 0;
+  const d = new Date();
+  if (!set[today()]) d.setDate(d.getDate() - 1);
+  for (let n = 0; n < 3650; n++) {
+    const key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    if (!set[key]) break;
+    streak++; d.setDate(d.getDate() - 1);
+  }
+  return streak;
+}
+function heatmapHtml() {
+  const set = watchDates();
+  const cells = [];
+  const start = new Date(); start.setDate(start.getDate() - 363);
+  for (let n = 0; n < 364; n++) {
+    const d = new Date(start); d.setDate(start.getDate() + n);
+    const key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const c = set[key] || 0;
+    cells.push(`<i class="heat ${c >= 3 ? 'h3' : c === 2 ? 'h2' : c === 1 ? 'h1' : ''}" title="${key}${c ? ' · ' + c + ' Watched' : ''}"></i>`);
+  }
+  return `<div class="heatmap">${cells.join('')}</div><p class="note" style="margin:6px 0 0">Last 365 Days · Brighter Means More Watched That Day</p>`;
+}
+function mostWatchedPeople() {
+  const actors = {}, dirs = {};
+  items.filter(i => i.status === 'watched' || i.status === 'watching').forEach(i => {
+    (i.cast || []).slice(0, 8).forEach(p => { const k = p.id || p.name; actors[k] = actors[k] || { name: p.name, n: 0, profile: p.profile }; actors[k].n++; });
+    (i.directors || []).forEach(p => { const k = p.id || p.name; dirs[k] = dirs[k] || { name: p.name, n: 0, profile: p.profile }; dirs[k].n++; });
+  });
+  const top = o => Object.keys(o).map(k => o[k]).filter(x => x.n >= 2).sort((a, b) => b.n - a.n).slice(0, 6);
+  return { actors: top(actors), dirs: top(dirs) };
+}
+function appendStatsExtras() {
+  const host = $('statsBody'); if (!host || host.dataset.extrasDone === String(dataVersion)) { if (host) host.dataset.extrasDone = String(dataVersion); }
+  const t = timeInvested();
+  const hrs = m => Math.round(m / 60).toLocaleString();
+  const people = mostWatchedPeople();
+  const hbar2 = (label, value, max, text) => `<div class="hbar"><span>${esc(label)}</span><div><i style="width:${Math.max(4, Math.round(value / max * 100))}%"></i></div><b>${text}</b></div>`;
+  let html = `<h2 class="row-head">Time Invested</h2><div class="cards">
+    <div class="card"><h3>Total Time Watching</h3>
+      <div class="stats-hero">${[['Hours Total', hrs(t.totalMin)], ['Movie Hours', hrs(t.movieMin)], ['TV Hours', hrs(t.tvMin)], ['Episodes', t.eps.toLocaleString()], ['Day Streak', watchStreak()]].map(x => `<div class="stat-tile"><b>${x[1]}</b><span>${x[0]}</span></div>`).join('')}</div>
+      <p class="note" style="margin:8px 0 0">Estimated From Runtimes, Episode Progress And Rewatch Counts. It gets sharper as your diary grows.</p>
+      ${heatmapHtml()}</div>`;
+  if (people.actors.length || people.dirs.length) {
+    html += `<div class="card"><h3>Most Watched Actors</h3>${people.actors.length ? people.actors.map(p => hbar2(p.name, p.n, people.actors[0].n, p.n + ' Titles')).join('') : '<p class="note">Open Cast And Crew on titles to build this.</p>'}
+      ${people.dirs.length ? `<h3 style="margin-top:14px">Most Watched Directors And Creators</h3>${people.dirs.map(p => hbar2(p.name, p.n, people.dirs[0].n, p.n + ' Titles')).join('')}` : ''}</div>`;
+  } else {
+    html += `<div class="card"><h3>Most Watched Actors And Directors</h3><p class="note">Open Cast And Crew inside any title and this fills in with the faces you watch most.</p></div>`;
+  }
+  html += `</div>`;
+  if (typeof statsExtras2 === 'function') html += statsExtras2();
+  host.insertAdjacentHTML('beforeend', html);
+}
+// ---- Home ----
+function homeCard(i, sub) {
+  return `<div class="continue-card" onclick="openDetail('${esc(i.id)}')"><div class="poster">${posterImg(i, true)}</div><div class="continue-title">${esc(i.title)}</div><div class="continue-sub">${esc(sub || continueSubLine(i))}</div>${cleanProviders(i.providers).length ? `<div class="continue-prov">📺 ${esc(cleanProviders(i.providers).join(' · '))}</div>` : ''}</div>`;
+}
+function renderHome() {
+  const host = $('homeBody'); if (!host) return;
+  const cont = continueItems();
+  const week = upcomingEntries().filter(x => x.date && x.date <= (() => { const d = new Date(); d.setDate(d.getDate() + 7); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })());
+  const t = timeInvested();
+  const fav = typeof favoritesHtml === 'function' ? favoritesHtml() : '';
+  const listsPrev = typeof listsPreviewHtml === 'function' ? listsPreviewHtml() : `<div class="card"><h3>Your Lists</h3><p class="note">Custom lists are coming in the next update.</p></div>`;
+  const goal = typeof goalStripHtml === 'function' ? goalStripHtml() : '';
+  let forYouHtml = '';
+  if (forYou && forYou.rows && forYou.rows.length) {
+    const seen = {}; const picks = [];
+    forYou.rows.forEach(r => r.ids.forEach(id => { const c = candidates[id]; if (c && !seen[id] && !findSaved(c) && settings.hidden.indexOf(id) === -1) { seen[id] = 1; picks.push(c); } }));
+    if (picks.length) forYouHtml = `<h2 class="row-head">For You Picks</h2><div class="scroller">${picks.slice(0, 12).map(c => homeCard(c, (c.year || '') + ' · ' + kindLabel(c))).join('')}</div><button class="btn small" onclick="setTab('foryou')">See All For You Picks</button>`;
+  }
+  if (!forYouHtml) forYouHtml = `<h2 class="row-head">For You</h2><div class="card"><p class="note" style="margin:0 0 10px">Picks based on what you watched and how you rated it.</p><button class="btn gold-soft small" onclick="setTab('foryou')">Open For You</button></div>`;
+  host.innerHTML = `
+    <div class="view-head"><div><h1 class="view-title">Home</h1><p class="sub">Pick up right where you left off.</p></div>
+    <button class="btn small" onclick="setTab('library')">Watched Library</button></div>
+    <div class="stats-hero">
+      <div class="stat-tile gold"><b>${Math.round(t.totalMin / 60).toLocaleString()}</b><span>Hours Invested</span></div>
+      <div class="stat-tile teal"><b>${watchStreak()}</b><span>Day Streak</span></div>
+      <div class="stat-tile"><b>${cont.length}</b><span>Continue Watching</span></div>
+      <div class="stat-tile"><b>${items.filter(i => i.status === 'watched').length}</b><span>Watched</span></div>
+    </div>
+    ${goal}
+    ${cont.length ? `<h2 class="row-head">▶ Continue Watching</h2><div class="scroller">${cont.map(i => homeCard(i)).join('')}</div>` : ''}
+    ${week.length ? `<h2 class="row-head">📅 Dropping This Week</h2><div class="rows">${week.map(x => `<div class="row watching-row"><div class="poster" onclick="openDetail('${esc(x.i.id)}')">${posterImg(x.i, true)}</div><div class="row-body"><div class="row-top"><div class="row-title" onclick="openDetail('${esc(x.i.id)}')">${esc(x.i.title)}</div><span class="up-date">${esc(fmtDateNice(x.date, true))}</span></div><div class="row-meta"><span class="meta-pill release">${esc(x.label)}</span></div></div></div>`).join('')}</div>` : ''}
+    ${fav}
+    <h2 class="row-head">Your Lists</h2>${listsPrev}
+    ${forYouHtml}`;
+}
+function renderLists() {
+  const host = $('listsBody'); if (!host) return;
+  if (typeof renderListsReal === 'function') { renderListsReal(); return; }
+  host.innerHTML = `<div class="view-head"><div><h1 class="view-title">Lists</h1><p class="sub">Custom lists and collections land in the next update.</p></div></div>`;
 }
 
 // ---------------------------------------------------------------- START
