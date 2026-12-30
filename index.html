@@ -907,6 +907,9 @@
   .log-main { flex: 1; min-width: 0; }
   .log-text { font-size: 13px; font-weight: 600; color: var(--text); line-height: 1.35; }
   .log-time { font-size: 11px; color: var(--faint); margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .log-title { font-weight: 900; color: var(--text); }
+  .log-title-link { font-weight: 900; color: var(--accent-text); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+  .log-title-link:hover { filter: brightness(1.2); }
 
   /* Marvel-style Filter & Layout Panel */
   .filter-card {
@@ -1563,13 +1566,17 @@
 
 <script>
 // =====================================================================
-// REGGIE'S TRACKER v3.8: movies, TV shows and anime.
+// REGGIE'S TRACKER v3.9: movies, TV shows and anime.
 // Single drop-in HTML file. 100% compatible with existing localStorage,
 // Firebase Realtime Database (reggie_tracker), and Marvel tracker sync.
 // =====================================================================
 
-const APP_VERSION = '3.8';
+const APP_VERSION = '3.9';
 const APP_UPDATES = [
+  { version: '3.9', date: 'Dec 30, 2026', title: 'Bold clickable titles in History', changes: [
+    "In History, the show or movie name in every entry is bold and clickable — tap it and it takes you straight to that title to make changes.",
+    "Titles that were removed stay bold but are not clickable, since there is nothing to open."
+  ] },
   { version: '3.8', date: 'Dec 30, 2026', title: 'Status buttons toggle off', changes: [
     "Tapped Watching, Watched or Want to watch by accident? Tap the same button again to untoggle it — it goes back to where it was.",
     "If it was a brand-new accidental add with no rating, untoggling removes it completely. Anything with a rating is never deleted, it just moves back to Want to Watch.",
@@ -4432,7 +4439,8 @@ function cleanLogEntry(x) {
 }
 function addLog(text, type, itemId, by) {
   const at = Date.now();
-  activityLog.unshift({ id: newLogId(at), at: at, text: String(text || ''), type: type || 'edit', itemId: itemId || '', by: by || 'me', s: 0 });
+  const logItem = itemId ? items.find(i => i.id === itemId) : null;
+  activityLog.unshift({ id: newLogId(at), at: at, text: String(text || ''), type: type || 'edit', itemId: itemId || '', title: logItem ? logItem.title : '', by: by || 'me', s: 0 });
   if (activityLog.length > LOG_MAX) activityLog.length = LOG_MAX;
   saveActivityLog();
   updateHistoryUi();
@@ -4492,12 +4500,24 @@ function updateHistoryUi() {
   const box = $('editHistory');
   if (box && detailId) box.innerHTML = historyRows(activityLog.filter(x => x.itemId === detailId).slice(0, 8), false);
 }
+function logTextHtml(x) {
+  const text = String(x.text || '');
+  const item = x.itemId ? items.find(i => i.id === x.itemId) : null;
+  const title = item ? item.title : (x.title || '');
+  if (!title) return esc(text);
+  const idx = text.indexOf(title);
+  if (idx === -1) return esc(text);
+  const before = esc(text.slice(0, idx));
+  const after = esc(text.slice(idx + title.length));
+  if (!item) return before + '<b class="log-title">' + esc(title) + '</b>' + after;
+  return before + `<b class="log-title-link" role="link" tabindex="0" title="Open ${esc(title)}" onclick="event.stopPropagation();closeSheet();openDetail('${esc(x.itemId)}')" onkeydown="if(event.key==='Enter'){event.stopPropagation();closeSheet();openDetail('${esc(x.itemId)}');}">${esc(title)}</b>` + after;
+}
 function historyRows(list, clickable) {
   if (!list.length) return '<p class="note" style="padding:10px 0;margin:0">No changes recorded yet.</p>';
   return list.map(x => {
     const open = clickable && x.itemId && items.some(i => i.id === x.itemId);
     const inner = `<span class="log-dot ${x.by === 'app' ? 'app' : esc(x.type)}"></span>
-      <span class="log-main"><span class="log-text" style="display:block"><span class="by-tag ${x.by === 'app' ? 'app' : ''}">${x.by === 'app' ? 'App' : 'You'}</span>${esc(x.text)}</span><span class="log-time" style="display:block">${esc(fmtRelTime(x.at))}${open ? ' · tap to open' : ''}</span></span>`;
+      <span class="log-main"><span class="log-text" style="display:block"><span class="by-tag ${x.by === 'app' ? 'app' : ''}">${x.by === 'app' ? 'App' : 'You'}</span>${logTextHtml(x)}</span><span class="log-time" style="display:block">${esc(fmtRelTime(x.at))}${open ? ' · tap to open' : ''}</span></span>`;
     return open ? `<button class="log-item clickable" onclick="closeSheet();openDetail('${esc(x.itemId)}')">${inner}</button>` : `<div class="log-item">${inner}</div>`;
   }).join('');
 }
