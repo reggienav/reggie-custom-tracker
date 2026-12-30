@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="description" content="Reggie's personal movie, TV Show, and anime tracker with decimal ratings, season & episode tracking, For You recommendations, and cloud sync.">
 <meta name="theme-color" content="#0b0d12">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Tracker">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Reggie's Tracker</title>
@@ -1592,13 +1595,17 @@
 
 <script>
 // =====================================================================
-// REGGIE'S TRACKER v4.8: movies, TV Shows and anime.
+// REGGIE'S TRACKER v4.9: movies, TV Shows and anime.
 // Single drop-in HTML file. 100% compatible with existing localStorage,
 // Firebase Realtime Database (reggie_tracker), and Marvel tracker sync.
 // =====================================================================
 
-const APP_VERSION = '4.8';
+const APP_VERSION = '4.9';
 const APP_UPDATES = [
+  { version: '4.9', date: 'Dec 30, 2026', title: 'Install As An App', changes: [
+    "The tracker is now a real installable app: in Chrome, tap the three dots, then Install App, and it lands on your home screen with its own icon, full screen, no browser bars.",
+    "It also loads instantly and opens offline for your saved list; ratings and sync still need internet."
+  ] },
   { version: '4.8', date: 'Dec 30, 2026', title: 'Watched Before Can Go To None, Stale-Tab Guard', changes: [
     "The Watched Before minus button always goes down to 0 (None) — never stuck at 1. Setting None on a show marked Rewatching turns it back into plain Watching, keeps your episode spot, and removes the Watched Before badge.",
     "If another tab saves newer data, this tab shows a Refresh banner and stops saving, so old tabs can't overwrite your fixes."
@@ -7482,6 +7489,13 @@ function init() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { planTick(); syncPlans(); } });
 }
 window.onload = init;
+</script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js', { scope: './' }).catch(() => {});
+  });
+}
 </script>
 </body>
 </html>
