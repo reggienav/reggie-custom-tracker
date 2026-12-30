@@ -1563,13 +1563,18 @@
 
 <script>
 // =====================================================================
-// REGGIE'S TRACKER v3.5: movies, TV shows and anime.
+// REGGIE'S TRACKER v3.6: movies, TV shows and anime.
 // Single drop-in HTML file. 100% compatible with existing localStorage,
 // Firebase Realtime Database (reggie_tracker), and Marvel tracker sync.
 // =====================================================================
 
-const APP_VERSION = '3.5';
+const APP_VERSION = '3.6';
 const APP_UPDATES = [
+  { version: '3.6', date: 'Dec 30, 2026', title: 'Rewatching: watched and watching at the same time', changes: [
+    "Tap Rewatch on anything you already watched: it stays in Watched with your rating, and also shows in Watching with your episode progress, so a rewatch with Meghan is tracked like a first watch for her.",
+    "The tracker counts your watches: Watched 2x, 3x and so on. Finishing a rewatch (or rating the final finale) logs another watch automatically.",
+    "Tapping Watching on something already watched now starts a rewatch instead of erasing that you watched it."
+  ] },
   { version: '3.5', date: 'Dec 30, 2026', title: 'Seasons collapsible with total count', changes: [
     "The seasons list on shows is collapsible and starts closed. Collapsed it shows the total, like Seasons · 8 seasons total, plus how many you rated. Tap to open and rate seasons or episodes."
   ] },
@@ -1842,6 +1847,8 @@ function normalizeItem(raw) {
     etaDate: dateOr(raw.etaDate),
     etaLabel: strOf(raw.etaLabel, 80),
     finalSeason: Math.max(0, Math.min(200, Number(raw.finalSeason) || 0)),
+    rewatching: Boolean(raw.rewatching),
+    watchCount: Math.max(0, Math.min(999, Number(raw.watchCount) || 0)),
     startedOn: /^\d{4}-\d{2}-\d{2}$/.test(raw.startedOn || '') ? raw.startedOn : '',
     watchedOn: /^\d{4}-\d{2}-\d{2}$/.test(raw.watchedOn || '') ? raw.watchedOn : '',
     notes: raw.notes ? String(raw.notes) : '',
@@ -1912,6 +1919,15 @@ function fmtDateNice(iso, withYear) {
   return days[d.getDay()] + ', ' + mon[p[1] - 1] + ' ' + p[2] + (withYear || p[0] !== new Date().getFullYear() ? ', ' + p[0] : '');
 }
 function isWaiting(i) { return i && i.status === 'watching' && i.waiting; }
+function isRewatching(i) { return i && i.status === 'watched' && i.rewatching; }
+function isActiveWatching(i) { return i && ((i.status === 'watching' && !i.waiting) || isRewatching(i)); }
+function watchCountOf(i) { return Math.max(i.watchCount || 0, i.status === 'watched' ? 1 : 0); }
+function rewatchLabel(i) {
+  const n = watchCountOf(i);
+  if (isRewatching(i)) return '🔁 Rewatching · watched ' + n + '× before';
+  if (n > 1) return '✓ Watched ' + n + '×';
+  return '';
+}
 function showStatusLine(e) {
   if (!e || e.type !== 'TV') return '';
   const st = String(e.showStatus || '');
@@ -1940,7 +1956,8 @@ function waitingLine(i) {
 }
 function nextUpLine(i) {
   const curS = i.curSeason || 1, curE = i.curEpisode || 1;
-  let line = 'Next up S' + curS + ' E' + curE;
+  const rw = isRewatching(i) ? '🔁 Rewatch · ' : '';
+  let line = rw + 'Next up S' + curS + ' E' + curE;
   const total = epCountOf(i, curS);
   if (total) line += ' of ' + total;
   if (epCountOf(i, curS) && curE >= epCountOf(i, curS)) line += ' · ' + epKindLabel(i, curS, curE);
@@ -2619,7 +2636,15 @@ function advancePastEpisode(item, season, episode) {
       item.status = 'watched';
       item.waiting = false;
       if (!item.watchedOn) item.watchedOn = today();
+      if (item.rewatching) { item.rewatching = false; item.watchCount = watchCountOf(item) + 1; return 'rewatch-done'; }
+      if (!item.watchCount) item.watchCount = 1;
       return 'series';
+    }
+    if (item.rewatching) {
+      item.curSeason = season + 1;
+      item.curEpisode = 1;
+      item.waiting = false;
+      return 'rewatch-next-season';
     }
     item.curSeason = season + 1;
     item.curEpisode = 1;
@@ -2644,6 +2669,8 @@ function stepEpisode(id, delta) {
     const note = advancePastEpisode(item, nextS, item.curEpisode || 1);
     if (note === 'waiting') toast(`Season ${nextS} done — "${item.title}" moved to Waiting for Season ${item.curSeason}`);
     if (note === 'series') toast(`"${item.title}" finished — moved to Watched`);
+    if (note === 'rewatch-done') toast(`Rewatch finished — "${item.title}" logged as watched ${watchCountOf(item)}×`);
+    if (note === 'rewatch-next-season') toast(`Season ${nextS} done — rewatch continues at Season ${item.curSeason}`);
   } else {
     item.curSeason = nextS;
     item.curEpisode = nextE;
@@ -2747,7 +2774,7 @@ function libraryItems() {
 }
 
 function updateNavCounts() {
-  const watchingN = items.filter(i => i.status === 'watching' && !i.waiting).length;
+  const watchingN = items.filter(i => isActiveWatching(i)).length;
   const waitingN = items.filter(i => isWaiting(i)).length;
   const wantN = items.filter(i => i.status === 'watchlist').length;
   $('watchlistCount').textContent = watchingN + waitingN + wantN;
@@ -2971,7 +2998,7 @@ async function refreshDates(btn) {
   refreshingDates = true;
   const old = btn ? btn.textContent : '';
   if (btn) { btn.disabled = true; btn.textContent = '⟳ Refreshing…'; }
-  const targets = items.filter(i => i.status === 'watching' || i.status === 'watchlist');
+  const targets = items.filter(i => i.status === 'watching' || i.status === 'watchlist' || isRewatching(i));
   let changed = 0;
   for (const i of targets) {
     try { if (await enrichEntry(i, true)) changed++; } catch (e) {}
@@ -2983,7 +3010,7 @@ async function refreshDates(btn) {
 }
 function renderWatchlist() {
   updateNavCounts();
-  const watchingAll = items.filter(i => i.status === 'watching' && !i.waiting);
+  const watchingAll = items.filter(i => isActiveWatching(i));
   const waitingAll = items.filter(i => isWaiting(i));
   const wantAll = items.filter(i => i.status === 'watchlist');
 
@@ -3403,12 +3430,42 @@ function versusLine(item) {
 }
 
 
+function startRewatch(id) {
+  if (guard()) return;
+  const item = items.find(i => i.id === id);
+  if (!item) return;
+  beginChange(`Started rewatching ${item.title}`, 'watch', item.id);
+  item.status = 'watched';
+  if (!item.watchCount) item.watchCount = 1;
+  item.rewatching = true;
+  item.waiting = false;
+  if (item.type === 'TV') { item.curSeason = 1; item.curEpisode = 1; }
+  persist(); renderAll();
+  if (detailId === id) renderDetail();
+  if (quickRateId === id) renderQuickRate();
+  toast(`🔁 Rewatching "${item.title}" — still in Watched, now also in Watching`);
+}
+function finishRewatch(id) {
+  if (guard()) return;
+  const item = items.find(i => i.id === id);
+  if (!item) return;
+  beginChange(`Finished rewatching ${item.title}`, 'watch', item.id);
+  item.rewatching = false;
+  item.watchCount = watchCountOf(item) + 1;
+  item.watchedOn = today();
+  persist(); renderAll();
+  if (detailId === id) renderDetail();
+  if (quickRateId === id) renderQuickRate();
+  toast(`"${item.title}" logged as watched ${item.watchCount}×`);
+}
 function setStatusFor(id, status, ctx) {
   if (guard()) return;
   const item = items.find(i => i.id === id);
   if (!item) return;
   const next = normalizeStatus(status);
   if (item.status === next) return;
+  if (item.status === 'watched' && next === 'watching') { startRewatch(id); return; }
+  if (next !== 'watched') item.rewatching = false;
   const lbl = next === 'watching' ? 'Currently Watching' : (next === 'watched' ? 'Watched' : 'Want to Watch');
   beginChange(`Moved ${item.title} to ${lbl}`, 'watch', item.id);
   item.status = next;
@@ -4858,12 +4915,14 @@ function applyEpisodeInput(ctx, who, season, episode, rawStr) {
   if (item.seasonCount < season) item.seasonCount = season;
   recalcShow(item);
   // Rating an episode marks it watched and moves Next up along (your ratings only).
-  if (who === 'my' && item.status === 'watching') {
+  if (who === 'my' && (item.status === 'watching' || isRewatching(item))) {
     const curS = item.curSeason || 1, curE = item.curEpisode || 1;
     if (season > curS || (season === curS && episode >= curE)) {
       const note = advancePastEpisode(item, season, episode);
       if (note === 'waiting') toast(`Season ${season} finale rated — "${item.title}" moved to Waiting for Season ${item.curSeason}`);
       else if (note === 'series') toast(`"${item.title}" finished — moved to Watched`);
+      else if (note === 'rewatch-done') toast(`Rewatch finished — "${item.title}" logged as watched ${watchCountOf(item)}×`);
+      else if (note === 'rewatch-next-season') toast(`Season ${season} done — rewatch continues at Season ${item.curSeason}`);
       else toast(`Next up: S${item.curSeason} E${item.curEpisode}`);
     }
   } else if (who === 'my' && item.status === 'watchlist') {
@@ -5030,7 +5089,7 @@ function openDetail(id) {
   notesOpen = false;
   seasonsOpen = false;
   removeArmed = false;
-  openSeason = (e.type === 'TV' && e.status === 'watching' && e.curSeason) ? e.curSeason : 0;
+  openSeason = (e.type === 'TV' && (e.status === 'watching' || isRewatching(e)) && e.curSeason) ? e.curSeason : 0;
   renderDetail();
   $('detailScrim').classList.remove('hidden');
   $('detailSheet').scrollTop = 0;
@@ -5062,7 +5121,7 @@ function renderDetail() {
   const dis = locked ? 'disabled' : '';
   const saved = Boolean(item);
   const watched = saved && item.status === 'watched';
-  const watching = saved && item.status === 'watching';
+  const watching = saved && (item.status === 'watching' || isRewatching(item));
   const showMeg = saved && (item.withMeghan || isNum(item.meghan));
   const m = predict(e);
   const nSeasons = saved ? Object.keys(item.seasons).length : 0;
@@ -5107,7 +5166,7 @@ function renderDetail() {
     return;
   }
 
-  const st = (v, label, cls) => `<button class="${item.status === v ? 'on ' + cls : ''}" ${dis} onclick="setStatusFor('${id}','${v}','detail')">${label}</button>`;
+  const st = (v, label, cls) => `<button class="${(item.status === v || (v === 'watching' && isRewatching(item))) ? 'on ' + cls : ''}" ${dis} onclick="setStatusFor('${id}','${v}','detail')">${label}</button>`;
   html += `
     <div class="act3">
       <button class="btn" ${dis} onclick="openEdit()">✎ Edit info</button>
@@ -5116,6 +5175,18 @@ function renderDetail() {
     </div>
     <div class="section"><div class="seg">${st('watching', 'Watching', 'teal-on')}${st('watched', 'Watched', '')}${st('watchlist', 'Want to watch', '')}</div></div>`;
 
+  if (saved && isRewatching(item)) {
+    html += `
+      <div class="section panel">
+        <div class="rec-line" style="flex-wrap:wrap"><b style="color:#4ade80">🔁 Rewatching · watched ${watchCountOf(item)}× before</b>
+          <button class="btn small teal" ${dis} onclick="finishRewatch('${id}')">✓ Finish rewatch</button>
+        </div>
+        <div class="note" style="margin-top:6px">Still counted in Watched with your rating — this just tracks the rewatch in Watching too.</div>
+      </div>`;
+  } else if (saved && watched) {
+    html += `
+      <div class="section"><button class="btn block" ${dis} onclick="startRewatch('${id}')">🔁 Rewatch${watchCountOf(item) > 1 ? ' · watched ' + watchCountOf(item) + '×' : ''}</button></div>`;
+  }
   if (watching && item.type === 'TV' && item.waiting) {
     html += `
       <div class="section panel">
