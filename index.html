@@ -1563,13 +1563,16 @@
 
 <script>
 // =====================================================================
-// REGGIE'S TRACKER v3.4: movies, TV shows and anime.
+// REGGIE'S TRACKER v3.5: movies, TV shows and anime.
 // Single drop-in HTML file. 100% compatible with existing localStorage,
 // Firebase Realtime Database (reggie_tracker), and Marvel tracker sync.
 // =====================================================================
 
-const APP_VERSION = '3.4';
+const APP_VERSION = '3.5';
 const APP_UPDATES = [
+  { version: '3.5', date: 'Dec 30, 2026', title: 'Seasons collapsible with total count', changes: [
+    "The seasons list on shows is collapsible and starts closed. Collapsed it shows the total, like Seasons · 8 seasons total, plus how many you rated. Tap to open and rate seasons or episodes."
+  ] },
   { version: '3.4', date: 'Dec 30, 2026', title: 'Rate and exit, undo/redo up top, collapsible sections', changes: [
     "Ratings save automatically the moment you set them — no Done button to scroll to. Rate it, tap the X, boom.",
     "Undo and Redo buttons now sit at the top of every show and movie, next to the X, for accidental changes.",
@@ -1697,6 +1700,8 @@ let searchBusy = false;
 let detailId = null;
 let ytOpen = false;
 let notesOpen = false;
+let seasonsOpen = false;
+let qrSeasonsOpen = false;
 let quickRateId = null;
 let openSeason = 0;
 let qrOpenSeason = 0;
@@ -2510,14 +2515,18 @@ function seasonsInlineBlock(ctx, item, showMeg) {
         </div>` : ''}
       </div>`;
   }
-  const hasAny = Object.keys(item.seasons).length > 0;
+  const ratedCount = Object.keys(item.seasons).length;
+  const hasAny = ratedCount > 0;
+  const open = ctx === 'qr' ? qrSeasonsOpen : seasonsOpen;
+  const toggle = ctx === 'qr' ? 'qrSeasonsOpen=!qrSeasonsOpen;renderQuickRate()' : 'seasonsOpen=!seasonsOpen;renderDetail()';
   return `
     <div class="section">
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
-        <span class="label" style="margin:0">Seasons ${hasAny ? `· Avg ${fmt(item.my)}/10` : '(tap a season to rate it or its episodes)'}</span>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
+        <button type="button" class="btn xs" onclick="${toggle}" aria-expanded="${open}">${open ? '▾' : '▸'} Seasons · ${total} season${total === 1 ? '' : 's'} total${hasAny ? ` · ${ratedCount} rated · Avg ${fmt(item.my)}/10` : ''}</button>
         <button type="button" class="btn xs" ${dis} onclick="addSeason('${ctx}')">+ Season</button>
       </div>
-      <div class="season-list">${rows || '<div class="note" style="padding:6px 0">No seasons added yet. Tap + Season to rate season by season.</div>'}</div>
+      ${open ? `<div class="note" style="margin-bottom:6px">Tap a season to rate it or its episodes.</div>
+      <div class="season-list">${rows || '<div class="note" style="padding:6px 0">No seasons added yet. Tap + Season to rate season by season.</div>'}</div>` : ''}
     </div>`;
 }
 
@@ -2529,7 +2538,7 @@ function addSeason(ctx) {
   const nextS = seasonTotal(item) + 1;
   beginChange(`Added Season ${nextS} to ${item.title}`, 'edit', item.id);
   item.seasonCount = nextS;
-  if (ctx === 'qr') qrOpenSeason = item.seasonCount; else openSeason = item.seasonCount;
+  if (ctx === 'qr') { qrOpenSeason = item.seasonCount; qrSeasonsOpen = true; } else { openSeason = item.seasonCount; seasonsOpen = true; }
   persist();
   if (ctx === 'qr') renderQuickRate(); else renderDetail();
 }
@@ -2537,6 +2546,7 @@ function addSeason(ctx) {
 // ---------------------------------------------------------------- QUICK RATE SHEET
 function openQuickRate(id, autoStatus) {
   if (guard()) return;
+  qrSeasonsOpen = false;
   let item = items.find(i => i.id === id);
   if (!item && candidates[id]) {
     item = findSaved(candidates[id]);
@@ -5018,6 +5028,7 @@ function openDetail(id) {
   detailMode = 'view';
   ytOpen = false;
   notesOpen = false;
+  seasonsOpen = false;
   removeArmed = false;
   openSeason = (e.type === 'TV' && e.status === 'watching' && e.curSeason) ? e.curSeason : 0;
   renderDetail();
