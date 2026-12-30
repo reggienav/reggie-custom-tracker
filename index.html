@@ -1568,13 +1568,17 @@
 
 <script>
 // =====================================================================
-// REGGIE'S TRACKER v4.3: movies, TV Shows and anime.
+// REGGIE'S TRACKER v4.4: movies, TV Shows and anime.
 // Single drop-in HTML file. 100% compatible with existing localStorage,
 // Firebase Realtime Database (reggie_tracker), and Marvel tracker sync.
 // =====================================================================
 
-const APP_VERSION = '4.3';
+const APP_VERSION = '4.4';
 const APP_UPDATES = [
+  { version: '4.4', date: 'Dec 30, 2026', title: 'Zero Watched Count And Per-Season Watch Counts', changes: [
+    "Watching something for the first time? Watched Before can now be 0 — None. It shows right in Details while you are watching, and setting it never changes your Watching status.",
+    "Every season now has its own Watched count with − and + buttons, so you can log rewatching Season 1 three times without touching the whole-show count. Everything saves automatically."
+  ] },
   { version: '4.3', date: 'Dec 30, 2026', title: 'Episode Ratings Keep You Watching, Drop Counts Shown', changes: [
     "Rating episodes or a season of a show you are currently watching no longer marks it Watched — only rating the whole show or movie yourself does that. You stay in Watching with Next Up and the drop date.",
     "While rewatching, only Watching is toggled on. Watched is no longer lit up red; instead a ✓ Watched Before checkmark badge shows, and it still counts in your Watched list.",
@@ -1833,6 +1837,16 @@ function cleanEpisodes(raw) {
   });
   return out;
 }
+function cleanSeasonWatchCounts(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object') return out;
+  Object.keys(raw).forEach(k => {
+    const m = String(k).match(/^s?(\d{1,3})$/);
+    const n = Math.round(Number(raw[k]) || 0);
+    if (m && Number(m[1]) > 0 && n > 0 && n <= 999) out['s' + Number(m[1])] = n;
+  });
+  return out;
+}
 function cleanSeasonEpisodes(raw) {
   const out = {};
   if (!raw || typeof raw !== 'object') return out;
@@ -1873,6 +1887,7 @@ function normalizeItem(raw) {
     episodes: cleanEpisodes(raw.episodes),
     megEpisodes: cleanEpisodes(raw.megEpisodes),
     seasonEpisodes: cleanSeasonEpisodes(raw.seasonEpisodes),
+    seasonWatchCounts: cleanSeasonWatchCounts(raw.seasonWatchCounts),
     showStatus: strOf(raw.showStatus, 40),
     releaseDate: dateOr(raw.releaseDate),
     nextEpSeason: Math.max(0, Math.min(200, Number(raw.nextEpSeason) || 0)),
@@ -2201,7 +2216,7 @@ function tmdbToCandidate(r, mediaHint) {
     tmdbScore: r.vote_count >= 20 && isNum(r.vote_average) ? round1(r.vote_average) : null,
     imdb: null, rt: null, imdbId: '', wd: '', seasonCount: 0,
     showStatus: '', releaseDate: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : '',
-    seasonEpisodes: {}, nextEpSeason: 0, nextEpNumber: 0, nextEpDate: '', nextEpName: '', nextDropCount: 0
+    seasonEpisodes: {}, seasonWatchCounts: {}, nextEpSeason: 0, nextEpNumber: 0, nextEpDate: '', nextEpName: '', nextDropCount: 0
   };
 }
 function remember(c) {
@@ -2560,7 +2575,7 @@ function seasonsInlineBlock(ctx, item, showMeg) {
       <div class="season-row ${isOpen ? 'active' : ''}">
         <div class="season-bar">
           <button type="button" class="season-name" onclick="${toggleFn}">
-            <span>Season ${n}${epTotal ? ` <small style="color:var(--muted);font-weight:600">· ${epTotal} episodes</small>` : ''}</span>
+            <span>Season ${n}${epTotal ? ` <small style="color:var(--muted);font-weight:600">· ${epTotal} Episodes</small>` : ''}${seasonWatchCountOf(item, n) ? ` <small style="color:#4ade80;font-weight:700">· Watched ${seasonWatchCountOf(item, n)}×</small>` : ''}</span>
             ${isCur ? '<span class="meta-pill status-watching" style="padding:1px 6px;font-size:12px">Current</span>' : ''}
             ${item.waiting && item.curSeason === n ? '<span class="meta-pill status-waiting" style="padding:1px 6px;font-size:12px">Waiting</span>' : ''}
           </button>
@@ -2576,6 +2591,7 @@ function seasonsInlineBlock(ctx, item, showMeg) {
             <button type="button" class="season-expand-btn" onclick="${toggleFn}" title="Open Season">${isOpen ? '▴' : '▾'}</button>
           </div>
         </div>
+        ${seasonWatchCountBlock(item, n, dis)}
         ${isOpen ? `<div class="season-body">
           ${myEps.length
             ? `<div class="panel rec-line"><div><b>Season ${n} · My Rating</b><div class="note">Average Of ${myEps.length} Rated Episode${myEps.length === 1 ? '' : 's'}${epTotal ? ' Of ' + epTotal : ''}</div></div><span class="score lg">${fmt(mine)}</span></div>`
@@ -3513,14 +3529,14 @@ function setWatchCount(id, val) {
   if (guard()) return;
   const item = items.find(i => i.id === id);
   if (!item) return;
-  const n = Math.max(1, Math.min(999, Math.round(Number(val) || 1)));
+  const n = Math.max(0, Math.min(999, Math.round(Number(val) || 0)));
   if (n === watchCountOf(item) && item.watchCount === n) return;
-  beginChange(`Set ${item.title} Watched Count To ${n}×`, 'watch', item.id);
+  beginChange(n ? `Set ${item.title} Watched Count To ${n}×` : `Set ${item.title} Watched Count To None`, 'watch', item.id);
   item.watchCount = n;
   persist(); renderAll();
   if (detailId === id) renderDetail();
   if (quickRateId === id) renderQuickRate();
-  toast(`✓ "${item.title}" Watched ${n}×`);
+  toast(n ? `✓ "${item.title}" Watched ${n}×` : `✓ "${item.title}" Watched Before: None`);
 }
 function stepWatchCount(id, delta) {
   const item = items.find(i => i.id === id);
@@ -3529,15 +3545,49 @@ function stepWatchCount(id, delta) {
 }
 function watchCountBlock(item, dis) {
   const n = watchCountOf(item);
-  const label = isRewatching(item) ? '✓ Watched Before' : '✓ Times Watched';
+  const label = (isRewatching(item) || item.status === 'watching') ? '✓ Watched Before' : '✓ Times Watched';
   return `<div style="display:flex;gap:6px;align-items:center;margin-top:10px;flex-wrap:wrap">
     <span class="label" style="margin:0">${label}</span>
     <button class="btn xs" ${dis} onclick="stepWatchCount('${esc(item.id)}', -1)" aria-label="One Less Time">−</button>
-    <input class="field" style="width:64px;text-align:center" type="number" inputmode="numeric" min="1" max="999" value="${n}" ${dis}
+    <input class="field" style="width:64px;text-align:center" type="number" inputmode="numeric" min="0" max="999" value="${n}" ${dis}
       onchange="setWatchCount('${esc(item.id)}', this.value)" onkeydown="if(event.key==='Enter'){this.blur();}" aria-label="Times Watched">
     <span class="note" style="font-weight:700">×</span>
     <button class="btn xs" ${dis} onclick="stepWatchCount('${esc(item.id)}', 1)" aria-label="One More Time">+</button>
-    <span class="note">Saves Automatically</span>
+    <span class="note">${n === 0 ? 'None — Never Watched Before · ' : ''}Saves Automatically</span>
+  </div>`;
+}
+function seasonWatchCountOf(item, season) {
+  return (item.seasonWatchCounts && item.seasonWatchCounts['s' + season]) || 0;
+}
+function setSeasonWatchCount(id, season, val) {
+  if (guard()) return;
+  const item = items.find(i => i.id === id);
+  if (!item) return;
+  const n = Math.max(0, Math.min(999, Math.round(Number(val) || 0)));
+  if (n === seasonWatchCountOf(item, season)) return;
+  beginChange(n ? `Set ${item.title} Season ${season} Watched Count To ${n}×` : `Set ${item.title} Season ${season} Watched Count To None`, 'watch', item.id);
+  if (!item.seasonWatchCounts) item.seasonWatchCounts = {};
+  if (n) item.seasonWatchCounts['s' + season] = n; else delete item.seasonWatchCounts['s' + season];
+  persist(); renderAll();
+  if (detailId === id) renderDetail();
+  if (quickRateId === id) renderQuickRate();
+  toast(n ? `✓ "${item.title}" Season ${season} Watched ${n}×` : `✓ "${item.title}" Season ${season} Watched: None`);
+}
+function stepSeasonWatchCount(id, season, delta) {
+  const item = items.find(i => i.id === id);
+  if (!item) return;
+  setSeasonWatchCount(id, season, seasonWatchCountOf(item, season) + delta);
+}
+function seasonWatchCountBlock(item, season, dis) {
+  const n = seasonWatchCountOf(item, season);
+  return `<div style="display:flex;gap:6px;align-items:center;padding:6px 10px;flex-wrap:wrap">
+    <span class="label" style="margin:0">✓ Watched</span>
+    <button class="btn xs" ${dis} onclick="stepSeasonWatchCount('${esc(item.id)}', ${season}, -1)" aria-label="Season ${season} One Less Time">−</button>
+    <input class="field" style="width:56px;text-align:center" type="number" inputmode="numeric" min="0" max="999" value="${n}" ${dis}
+      onchange="setSeasonWatchCount('${esc(item.id)}', ${season}, this.value)" onkeydown="if(event.key==='Enter'){this.blur();}" aria-label="Season ${season} Times Watched">
+    <span class="note" style="font-weight:700">×</span>
+    <button class="btn xs" ${dis} onclick="stepSeasonWatchCount('${esc(item.id)}', ${season}, 1)" aria-label="Season ${season} One More Time">+</button>
+    <span class="note">${n === 0 ? 'None Yet · ' : ''}Saves Automatically</span>
   </div>`;
 }
 function startRewatch(id) {
@@ -5433,6 +5483,7 @@ function renderDetail() {
           <button class="btn small teal" ${dis} onclick="startWatching('${id}')">▶ Start Season ${item.curSeason || 1}</button>
         </div>
         <div class="note" style="margin-top:6px">Rate episodes below any time. When the new season drops, start it here or it will show in Upcoming with its date.</div>
+        ${watchCountBlock(item, dis)}
       </div>`;
   } else if (watching && item.type === 'TV') {
     html += `
@@ -5447,6 +5498,7 @@ function renderDetail() {
           <div><span class="label">Episode</span><input class="field" style="width:100%" type="number" inputmode="numeric" min="1" max="9999" value="${item.curEpisode || 1}" ${dis} onchange="setProgressField('${id}','curEpisode',this.value)"></div>
         </div>
         ${resumeBlock(item, dis)}
+        ${isRewatching(item) ? '' : watchCountBlock(item, dis)}
       </div>`;
   }
   if (watching && item.type === 'Movie') {
@@ -5454,6 +5506,7 @@ function renderDetail() {
       <div class="section panel">
         <b style="color:var(--accent-text)">${isRewatching(item) ? '🔁 Rewatching' : '▶ Watching'}${item.resumeMinLeft ? ' · ⏸ ' + item.resumeMinLeft + ' Min Left' : ''}</b>
         ${resumeBlock(item, dis)}
+        ${isRewatching(item) ? '' : watchCountBlock(item, dis)}
       </div>`;
   }
   html += `
