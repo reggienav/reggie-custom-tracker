@@ -515,6 +515,7 @@
 
   /* Row Cards (Watchlist, Search, Library List View) */
   .rows { display: flex; flex-direction: column; gap: 10px; }
+  .watch-group-head { font-weight: 800; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: var(--accent-text, #f5c518); margin: 8px 2px 0; }
   .row {
     display: flex; gap: 13px;
     background: var(--surface); border: 1px solid var(--line);
@@ -1497,6 +1498,12 @@
         <option value="imdb">IMDb Highest</option>
         <option value="title">Title A To Z</option>
       </select>
+      <select id="watchingSortSelect" class="field hidden" style="height:36px" onchange="setWatchingSort(this.value)" aria-label="Sort Watching">
+        <option value="premiering">Premiering First</option>
+        <option value="next">Next Episode Soonest</option>
+        <option value="recent">Recently Watched</option>
+        <option value="title">Title A–Z</option>
+      </select>
     </div>
     <div id="watchlistRows" class="rows"></div>
     <div id="watchlistEmpty" class="empty hidden"></div>
@@ -1568,13 +1575,17 @@
 
 <script>
 // =====================================================================
-// REGGIE'S TRACKER v4.4: movies, TV Shows and anime.
+// REGGIE'S TRACKER v4.5: movies, TV Shows and anime.
 // Single drop-in HTML file. 100% compatible with existing localStorage,
 // Firebase Realtime Database (reggie_tracker), and Marvel tracker sync.
 // =====================================================================
 
-const APP_VERSION = '4.4';
+const APP_VERSION = '4.5';
 const APP_UPDATES = [
+  { version: '4.5', date: 'Dec 30, 2026', title: 'Watching Sorted: Actively Premiering First', changes: [
+    "Your Watching list now puts shows that are actively premiering — new episodes still dropping — up top under Actively Premiering, with everything done airing under Catching Up below.",
+    "Tap the Sort menu to switch: Premiering First, Next Episode Soonest, Recently Watched, or Title A–Z. It remembers your pick, and Waiting sorts the same way."
+  ] },
   { version: '4.4', date: 'Dec 30, 2026', title: 'Zero Watched Count And Per-Season Watch Counts', changes: [
     "Watching something for the first time? Watched Before can now be 0 — None. It shows right in Details while you are watching, and setting it never changes your Watching status.",
     "Every season now has its own Watched count with − and + buttons, so you can log rewatching Season 1 three times without touching the whole-show count. Everything saves automatically."
@@ -1734,6 +1745,7 @@ let recentCollapsed = false;
 let watchlistTab = 'watching';
 let watchlistKind = 'all';
 let watchlistSort = 'match';
+let watchingSort = 'premiering';
 let searchKind = 'all';
 let forYouKind = 'all';
 let searchResults = [];
@@ -1923,6 +1935,8 @@ function normalizeItem(raw) {
     marvel: Boolean(raw.marvel),
     msync: cleanMarvelSync(raw.msync),
     addedAt: Number(raw.addedAt) || 0,
+    lastWatchedAt: Number(raw.lastWatchedAt) || 0,
+    updatedAt: Number(raw.updatedAt) || 0,
     worldAt: Number(raw.worldAt) || 0
   };
 }
@@ -2120,7 +2134,7 @@ function savePrefs() {
   try {
     localStorage.setItem(PREFS_KEY, JSON.stringify({
       sortBy, filterBy, ratingFilter, filterPanelOpen, libraryView, recentCollapsed,
-      watchlistTab, watchlistKind, watchlistSort, layoutMode, theme, colorTheme, ratingView
+      watchlistTab, watchlistKind, watchlistSort, watchingSort, layoutMode, theme, colorTheme, ratingView
     }));
   } catch (e) {}
 }
@@ -2702,6 +2716,7 @@ function finishWatching(id) {
 
 // Move Next Up past a finished episode. Returns a note when the season ends.
 function advancePastEpisode(item, season, episode) {
+  touchWatched(item);
   item.resumeMinLeft = 0;
   const total = epCountOf(item, season);
   if (total && episode >= total) {
@@ -2746,6 +2761,7 @@ function stepEpisode(id, delta) {
     if (note === 'rewatch-done') toast(`Rewatch Finished — "${item.title}" Logged As Watched ${watchCountOf(item)}×`);
     if (note === 'rewatch-next-season') toast(`Season ${nextS} Done — Rewatch Continues At Season ${item.curSeason}`);
   } else {
+    touchWatched(item);
     item.curSeason = nextS;
     item.curEpisode = nextE;
     item.waiting = false;
@@ -2761,6 +2777,7 @@ function nextSeasonProgress(id) {
   if (!item) return;
   const nextS = (item.curSeason || 1) + 1;
   beginChange(`${item.title} → S${nextS} · E1`, 'progress', item.id);
+  touchWatched(item);
   item.curSeason = nextS;
   item.curEpisode = 1;
   item.waiting = false;
@@ -2779,6 +2796,7 @@ function setProgressField(id, field, val) {
   const nextS = field === 'curSeason' ? Math.min(200, n) : (item.curSeason || 1);
   const nextE = field === 'curEpisode' ? Math.min(9999, n) : (item.curEpisode || 1);
   beginChange(`Updated ${item.title} Progress To S${nextS} · E${nextE}`, 'progress', item.id);
+  touchWatched(item);
   if (field === 'curSeason') {
     item.curSeason = nextS;
     if (item.seasonCount < item.curSeason) item.seasonCount = item.curSeason;
@@ -3053,6 +3071,47 @@ function setWatchlistTab(t) {
 }
 function setWatchlistKind(k) { watchlistKind = k; savePrefs(); renderWatchlist(); }
 function setWatchlistSort(s) { watchlistSort = s; savePrefs(); renderWatchlist(); }
+function setWatchingSort(s) { watchingSort = s; savePrefs(); renderWatchlist(); }
+function touchWatched(item) { if (item) item.lastWatchedAt = Date.now(); }
+function nextDropDate(i) {
+  if (i.nextEpDate && i.nextEpDate >= today()) return i.nextEpDate;
+  if (i.etaDate && i.etaDate >= today()) return i.etaDate;
+  return '';
+}
+function isPremiering(i) {
+  if (!i || i.type !== 'TV') return false;
+  if (/ended|canceled|cancelled/i.test(i.showStatus || '')) return false;
+  if (i.nextEpDate && i.nextEpDate >= today()) return true;
+  if (i.waiting && i.etaDate && i.etaDate >= today()) return true;
+  if (i.waiting && /returning/i.test(i.showStatus || '')) return true;
+  return false;
+}
+function recentTs(i) {
+  return i.lastWatchedAt || i.updatedAt || i.addedAt ||
+    (i.startedOn ? Date.parse(i.startedOn + 'T12:00:00') || 0 : 0);
+}
+function sortWatchingList(list, mode) {
+  const byRecent = (a, b) => recentTs(b) - recentTs(a) || a.title.localeCompare(b.title);
+  const byDrop = (a, b) => {
+    const da = nextDropDate(a), db = nextDropDate(b);
+    if (da && db) return da.localeCompare(db) || byRecent(a, b);
+    if (da) return -1;
+    if (db) return 1;
+    return byRecent(a, b);
+  };
+  const out = list.slice();
+  if (mode === 'next') out.sort(byDrop);
+  else if (mode === 'recent') out.sort(byRecent);
+  else if (mode === 'title') out.sort((a, b) => a.title.localeCompare(b.title));
+  else out.sort((a, b) => {
+    const pa = isPremiering(a), pb = isPremiering(b);
+    if (pa && pb) return byDrop(a, b);
+    if (pa) return -1;
+    if (pb) return 1;
+    return byRecent(a, b);
+  });
+  return out;
+}
 
 function filteredWantList() {
   let list = items.filter(i => i.status === 'watchlist');
@@ -3112,17 +3171,26 @@ function renderWatchlist() {
     $('watchlistHeadAction').innerHTML = waiting ? `<button class="btn small" ${dis} onclick="refreshDates(this)">⟳ Refresh Dates</button>` : '';
     $('watchlistControls').classList.toggle('hidden', pool.length === 0);
     $('watchlistSortSelect').classList.add('hidden');
+    $('watchingSortSelect').classList.remove('hidden');
+    $('watchingSortSelect').value = watchingSort;
     $('watchlistKindChips').innerHTML = kindChips();
 
-    let list = byKind(pool.slice());
-    list.sort((a, b) => (b.startedOn || '').localeCompare(a.startedOn || '') || b.addedAt - a.addedAt);
+    let list = sortWatchingList(byKind(pool.slice()), watchingSort);
+    const showGroups = !waiting && watchingSort === 'premiering' &&
+      list.some(i => isPremiering(i)) && list.some(i => !isPremiering(i));
+    let lastGroup = '';
 
     $('watchlistRows').innerHTML = list.map(i => {
+      let groupHead = '';
+      if (showGroups) {
+        const g = isPremiering(i) ? 'Actively Premiering' : 'Catching Up';
+        if (g !== lastGroup) { lastGroup = g; groupHead = `<div class="watch-group-head">${g === 'Actively Premiering' ? '📺 ' : '⏪ '}${g}</div>`; }
+      }
       const seasonsRated = Object.keys(i.seasons).length;
       const curS = i.curSeason || 1;
       const totalS = seasonTotal(i);
       const statusLine = showStatusLine(i);
-      return `
+      return groupHead + `
         <div class="row ${waiting ? 'waiting-row' : 'watching-row'}">
           <div class="poster" onclick="openDetail('${esc(i.id)}')">${posterImg(i, true)}</div>
           <div class="row-body">
@@ -3205,6 +3273,7 @@ function renderWatchlist() {
       : '';
     $('watchlistControls').classList.toggle('hidden', wantAll.length === 0);
     $('watchlistSortSelect').classList.remove('hidden');
+    $('watchingSortSelect').classList.add('hidden');
     $('watchlistSortSelect').value = watchlistSort;
     $('watchlistKindChips').innerHTML = kindChips();
 
@@ -3511,6 +3580,7 @@ function setResume(id, val) {
   const n = Math.max(0, Math.min(9999, Math.round(Number(val) || 0)));
   if (n === (item.resumeMinLeft || 0)) return;
   beginChange(n ? `Paused ${item.title} With ${n} Min Left` : `Cleared Pause Position On ${item.title}`, 'progress', item.id);
+  touchWatched(item);
   item.resumeMinLeft = n;
   persist(); renderAll();
   if (detailId === id) renderDetail();
@@ -5193,6 +5263,7 @@ function applyEpisodeInput(ctx, who, season, episode, rawStr) {
   if (store[key] === val) return;
   beginChange(`${who === 'my' ? 'You' : 'Meghan'} rated ${item.title} S${season} E${episode} ${fmt(val)}/10`, 'rate', item.id);
   store[key] = val;
+  if (who === 'my') touchWatched(item);
   if (who === 'meghan') item.withMeghan = true;
   if (item.seasonCount < season) item.seasonCount = season;
   recalcShow(item);
@@ -7190,6 +7261,7 @@ function init() {
     if (['watching','want','waiting','upcoming'].indexOf(prefs.watchlistTab) !== -1) watchlistTab = prefs.watchlistTab;
     if (prefs.watchlistKind) watchlistKind = prefs.watchlistKind;
     if (prefs.watchlistSort) watchlistSort = prefs.watchlistSort;
+    if (['premiering','next','recent','title'].indexOf(prefs.watchingSort) !== -1) watchingSort = prefs.watchingSort;
     if (prefs.layoutMode && LAYOUT_WIDTHS[prefs.layoutMode]) layoutMode = prefs.layoutMode;
     if (prefs.theme === 'light' || prefs.theme === 'dark') theme = prefs.theme;
     if (prefs.colorTheme && COLOR_THEMES.some(t => t.id === prefs.colorTheme)) colorTheme = prefs.colorTheme;
