@@ -1563,13 +1563,19 @@
 
 <script>
 // =====================================================================
-// REGGIE'S TRACKER v3.3: movies, TV shows and anime.
+// REGGIE'S TRACKER v3.4: movies, TV shows and anime.
 // Single drop-in HTML file. 100% compatible with existing localStorage,
 // Firebase Realtime Database (reggie_tracker), and Marvel tracker sync.
 // =====================================================================
 
-const APP_VERSION = '3.3';
+const APP_VERSION = '3.4';
 const APP_UPDATES = [
+  { version: '3.4', date: 'Dec 30, 2026', title: 'Rate and exit, undo/redo up top, collapsible sections', changes: [
+    "Ratings save automatically the moment you set them — no Done button to scroll to. Rate it, tap the X, boom.",
+    "Undo and Redo buttons now sit at the top of every show and movie, next to the X, for accidental changes.",
+    "Rating a movie or show yourself marks it Watched automatically — no extra tap. Episode and season ratings keep their progress and Waiting logic.",
+    "YouTube reactions and Notes are collapsible and start closed, so the rating is right there. Tap to open them when you want them."
+  ] },
   { version: '3.3', date: 'Dec 30, 2026', title: 'Final season and finale labels, Refresh dates button', changes: [
     "Upcoming and Waiting now say what kind of drop it is: Final Season, Season Premiere, Season Finale, Series Finale, or just a new episode.",
     "New Refresh dates button on Upcoming and Waiting: re-checks episode counts, next episode dates and release dates online right away."
@@ -1689,6 +1695,8 @@ let searchTimer = null;
 let searchSeq = 0;
 let searchBusy = false;
 let detailId = null;
+let ytOpen = false;
+let notesOpen = false;
 let quickRateId = null;
 let openSeason = 0;
 let qrOpenSeason = 0;
@@ -4639,9 +4647,12 @@ function compactReactionBadge(e, openId) {
   return `<button class="meta-pill react-compact" onclick="event.stopPropagation();openDetail('${esc(openId || e.id)}')">▶ ${esc(label)}</button>`;
 }
 function youtubeBlock(e) {
-  const head = `<div class="sec-title"><span>YouTube reactions and reviews</span><button class="btn xs" onclick="openChannels()">+ Channel</button></div>`;
-  if (!settings.channels.length) return head + '<div class="panel note">Add a channel you watch and I\'ll check whether they reacted to or reviewed this.</div>';
-  const hits = findReactions(e);
+  const hits0 = settings.channels.length ? findReactions(e) : [];
+  const covered = hits0.length;
+  const head = `<div class="sec-title"><button class="btn xs" onclick="toggleDetailSection('yt')" aria-expanded="${ytOpen}">${ytOpen ? '▾' : '▸'} YouTube reactions and reviews${covered ? ' · ' + covered + ' channel' + (covered === 1 ? '' : 's') + ' covered it' : ''}</button><span class="note">Tap to ${ytOpen ? 'close' : 'open'}</span></div>`;
+  if (!ytOpen) return head;
+  if (!settings.channels.length) return head + '<div class="panel note">Add a channel you watch and I\'ll check whether they reacted to or reviewed this.</div><div style="margin-top:8px"><button class="btn xs" onclick="openChannels()">+ Channel</button></div>';
+  const hits = hits0;
   const search = ch => `https://www.youtube.com/results?search_query=${encodeURIComponent(ch.name + ' ' + e.title + ' reaction')}`;
   const rows = settings.channels.map(ch => {
     const h = hits.find(x => x.id && x.id === ch.id);
@@ -4654,7 +4665,7 @@ function youtubeBlock(e) {
   }).join('');
   const oldest = settings.channels.filter(c => c.id && ytIndex[c.id] && ytIndex[c.id].at).map(c => ytIndex[c.id].at);
   const foot = settings.yt ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px"><span class="note">${oldest.length ? 'Checked ' + fmtRelTime(Math.min(...oldest)).toLowerCase() : ''}</span><button class="btn xs" onclick="checkYouTubeNow()">↻ Check now</button></div>` : '';
-  return head + `<div class="panel">${rows}</div>${foot}`;
+  return head + `<div class="panel">${rows}</div>${foot}<div style="margin-top:8px"><button class="btn xs" onclick="openChannels()">+ Channel</button></div>`;
 }
 async function checkYouTubeNow() {
   toast('Checking your channels for new videos...');
@@ -4776,6 +4787,10 @@ function applyScore(ctx, who, rawVal, season) {
   slot.obj[slot.key] = val;
   if (season > 0 && item.seasonCount < season) item.seasonCount = season;
   if (who === 'meghan') item.withMeghan = true;
+  if (season === 0 && who === 'my' && !item.waiting && item.status !== 'watched') {
+    item.status = 'watched';
+    if (!item.watchedOn) item.watchedOn = today();
+  }
   commitRatingChange(ctx, item, season, null);
 }
 function applyScoreInput(ctx, who, rawStr, season) {
@@ -4864,6 +4879,7 @@ function inlineRateItem(id, who, rawStr) {
     beginChange(`${whoName(who, item)} rated ${item.title} ${fmt(val)}/10`, 'rate', item.id);
     item[who] = val;
     if (who === 'meghan') item.withMeghan = true;
+    if (who === 'my' && !item.waiting) item.status = 'watched';
     if (!item.watchedOn) item.watchedOn = today();
   }
   persist();
@@ -5000,6 +5016,8 @@ function openDetail(id) {
   if (!e) return;
   detailId = id;
   detailMode = 'view';
+  ytOpen = false;
+  notesOpen = false;
   removeArmed = false;
   openSeason = (e.type === 'TV' && e.status === 'watching' && e.curSeason) ? e.curSeason : 0;
   renderDetail();
@@ -5012,6 +5030,17 @@ function openDetail(id) {
   } else {
     enrichEntry(e, false).catch(() => false).then(changed => { if (changed && detailId === id) refreshSheets(id); });
   }
+}
+function toggleDetailSection(which) {
+  if (which === 'yt') ytOpen = !ytOpen; else notesOpen = !notesOpen;
+  renderDetail();
+}
+function detailHeadButtons() {
+  return `<div style="display:flex;gap:6px;align-items:center">
+      <button class="btn xs js-undo" onclick="undoChange()" aria-label="Undo last change" title="Undo">↩ Undo</button>
+      <button class="btn xs js-redo" onclick="redoChange()" aria-label="Redo last change" title="Redo">↪ Redo</button>
+      <button class="x" onclick="closeDetail()" aria-label="Close">✕</button>
+    </div>`;
 }
 function closeDetail() { detailId = null; detailMode = 'view'; infoCheck = null; $('detailScrim').classList.add('hidden'); syncModalLock(); }
 function renderDetail() {
@@ -5037,7 +5066,7 @@ function renderDetail() {
   let html = `
     <div class="sheet-head">
       <h2 style="font-size:15px;color:var(--muted)">${kindLabel(e)}${e.marvel ? ' · Marvel' : ''}${saved ? '' : ' · not in your tracker yet'}</h2>
-      <button class="x" onclick="closeDetail()" aria-label="Close">✕</button>
+      ${detailHeadButtons()}
     </div>
     <div class="detail-top">
       <div class="poster">${posterImg(e, false)}</div>
@@ -5063,6 +5092,7 @@ function renderDetail() {
       ${match}
       <div class="section">${ratingWidget('detail', 'my', null, 0, 'Seen it? Rate it to add it')}</div>
       ${youtubeBlock(e)}`;
+    updateHistoryUi();
     return;
   }
 
@@ -5100,7 +5130,7 @@ function renderDetail() {
   html += `
     ${e.desc ? `<p class="note" style="color:var(--text);margin:16px 0 0">${esc(e.desc)}</p>` : ''}
     ${match}
-    <div class="sec-title">Ratings</div>
+    <div class="sec-title"><span>Ratings</span><span class="note" style="color:#4ade80;font-weight:700">✓ Saves automatically</span></div>
     ${nSeasons
       ? `<div class="panel rec-line"><div><b>My rating</b><div class="note">Average of ${nSeasons} rated season${nSeasons === 1 ? '' : 's'}</div></div><span class="score lg">${fmt(item.my)}</span></div>`
       : ratingWidget('detail', 'my', item.my, 0, 'My rating')}
@@ -5109,13 +5139,14 @@ function renderDetail() {
     <div class="sec-title">Recommended by</div>
     <div class="panel rec-line"><b>${item.recBy ? esc(recText(item)) : '<span class="note">Nobody yet</span>'}</b><button class="btn xs" ${dis} onclick="openRec('${id}')">${item.recBy ? 'Change' : 'Add'}</button></div>
     ${youtubeBlock(e)}
-    <div class="sec-title">Notes</div>
-    <textarea class="field" placeholder="What did you think?" aria-label="Notes" ${dis} onchange="setField('notes', this.value)">${esc(item.notes)}</textarea>
+    <div class="sec-title"><button class="btn xs" onclick="toggleDetailSection('notes')" aria-expanded="${notesOpen}">${notesOpen ? '▾' : '▸'} Notes${item.notes ? ' · saved' : ''}</button><span class="note">Tap to ${notesOpen ? 'close' : 'open'}</span></div>
+    ${notesOpen ? `<textarea class="field" placeholder="What did you think?" aria-label="Notes" ${dis} onchange="setField('notes', this.value);toast('Note saved ✓')">${esc(item.notes)}</textarea>` : ''}
     <div class="section">${watching
       ? `<span class="label">Started watching</span><input class="field" style="width:100%" type="date" value="${esc(item.startedOn)}" ${dis} onchange="setField('startedOn', this.value)">`
       : `<span class="label">Date watched</span><input class="field" style="width:100%" type="date" value="${esc(item.watchedOn)}" ${dis} onchange="setField('watchedOn', this.value)">`}</div>
-    <div class="section"><button class="btn primary block" onclick="closeDetail()">Done</button></div>`;
+    `;
   $('detailSheet').innerHTML = html;
+  updateHistoryUi();
 }
 
 // ---------------------------------------------------------------- EDIT INFO SCREEN
