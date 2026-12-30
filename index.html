@@ -1367,6 +1367,12 @@
 .progress-track i{display:block;height:100%;background:linear-gradient(90deg,var(--accent,#f0b940),#2dd4bf)}
 .wrap-card{border-radius:20px;padding:22px;background:linear-gradient(145deg,#1c2333,#11151f);border:1px solid rgba(240,185,64,.35);margin-bottom:14px}
 @media(max-width:640px){.tabs{overflow-x:auto}.tab{flex:1 0 auto;padding-left:10px;padding-right:10px}}
+  .layout-edit-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:14px 0 6px;padding:8px 10px;border:1px dashed var(--line-strong);border-radius:12px;background:var(--surface2)}
+  .layout-edit-bar b{flex:1;min-width:120px}
+  .layout-hidden-sec{opacity:.45}
+  .layout-panel{margin:12px 0}
+  .layout-tab-row{display:flex;align-items:center;gap:6px;padding:6px 0}
+  .layout-tab-row span{flex:1;font-weight:600}
 </style>
 </head>
 <body>
@@ -1589,13 +1595,18 @@
 
 <script>
 // =====================================================================
-// REGGIE'S TRACKER v5.3: movies, TV Shows and anime.
+// REGGIE'S TRACKER v5.4: movies, TV Shows and anime.
 // Single drop-in HTML file. 100% compatible with existing localStorage,
 // Firebase Realtime Database (reggie_tracker), and Marvel tracker sync.
 // =====================================================================
 
-const APP_VERSION = '5.3';
+const APP_VERSION = '5.4';
 const APP_UPDATES = [
+  { version: '5.4', date: 'Dec 30, 2026', title: 'Your Layout, Your Way — Plus Watched Library Start Screen', changes: [
+    "Tap Edit Layout on Home and move any section up or down — put For You Picks right at the top if you want. Hide sections you do not use, show them again anytime.",
+    "Reorder the main tabs too, and pick your Start Screen. The tracker now opens on your Watched Library by default.",
+    "Your layout saves automatically and syncs across devices. Reset Layout puts everything back to the original order."
+  ] },
   { version: '5.3', date: 'Dec 30, 2026', title: 'Advanced Filters, Export, Poster Picker, Catch-Up And Endings', changes: [
     "Advanced Filters in Lists: runtime (fits before bed), decade, service, rating, status and type — save your favorite filters as buttons.",
     "Export CSV or a full backup file anytime, with a weekly backup reminder on Home. Your data, in a file you own.",
@@ -4033,6 +4044,7 @@ function openMenu() {
       <button class="menu-item" onclick="marvelSync(true)">🦸 Marvel tracker link<small>${cloudState === 'live' ? 'Automatic · Tap To Sync' : 'Starts With Cloud Sync'}</small></button>
       <button class="menu-item" onclick="refreshEverything()">↻ Refresh everything<small>Posters, scores, genres</small></button>
       <button class="menu-item" onclick="openBackup()">📦 Backup<small>Save or restore JSON</small></button>
+      <button class="menu-item" onclick="closeSheet();setTab('home');toggleEditLayout(true)">🧩 Edit Layout<small>Reorder Home Sections And Tabs · Start Screen</small></button>
       <button class="menu-item" onclick="openUpdates()">🚀 App Updates<small>v${APP_VERSION} · What's New</small></button>
     </div>
     <div class="section"><span class="label">Display size (phones and tablets)</span><div class="seg">${seg}</div>
@@ -6462,6 +6474,7 @@ function setTab(name) {
   if (name === 'plan') syncPlans();
 }
 function renderAll() {
+  applyTabOrder();
   renderLibrary();
   if (tab === 'home') renderHome();
   if (tab === 'lists') renderLists();
@@ -7499,11 +7512,111 @@ function cleanExtras(raw) {
     goal: { year: Number(x.goal && x.goal.year) || 0, target: Math.max(0, Math.min(9999, Number(x.goal && x.goal.target) || 0)) },
     spoilerShield: Boolean(x.spoilerShield),
     savedFilters: arr(x.savedFilters, 30).filter(f => f && f.name).map(f => ({ name: String(f.name).slice(0, 40), f: f.f && typeof f.f === 'object' ? f.f : {} })),
-    lastBackup: Number(x.lastBackup) || 0
+    lastBackup: Number(x.lastBackup) || 0,
+    layout: cleanLayout(x.layout)
   };
 }
 function extras() { if (!settings.extras) settings.extras = cleanExtras(null); return settings.extras; }
 function saveExtras() { extras().at = Date.now(); saveSettings(); }
+// ---- v5.4: customizable layout (Home section order/hidden, tab order, start screen) ----
+const HOME_SECTIONS = [
+  { id: 'stats', label: 'Stats Strip' },
+  { id: 'goal', label: 'Goal Pace' },
+  { id: 'backup', label: 'Backup Reminder' },
+  { id: 'continue', label: 'Continue Watching' },
+  { id: 'dropping', label: 'Dropping This Week' },
+  { id: 'favorites', label: 'Four Favorites' },
+  { id: 'lists', label: 'Your Lists' },
+  { id: 'foryou', label: 'For You Picks' }
+];
+const TAB_DEFS = [
+  { id: 'home', label: 'Home' },
+  { id: 'watchlist', label: 'Watching' },
+  { id: 'lists', label: 'Lists' },
+  { id: 'plan', label: 'Plan' },
+  { id: 'stats', label: 'Stats' },
+  { id: 'search', label: 'Search' }
+];
+const START_SCREENS = [{ id: 'library', label: 'Watched Library' }].concat(TAB_DEFS);
+function orderedIds(saved, defs) {
+  const valid = defs.map(d => d.id);
+  const out = [];
+  (Array.isArray(saved) ? saved : []).forEach(id => { if (valid.indexOf(id) !== -1 && out.indexOf(id) === -1) out.push(id); });
+  valid.forEach(id => { if (out.indexOf(id) === -1) out.push(id); });
+  return out;
+}
+function cleanLayout(raw) {
+  const x = raw && typeof raw === 'object' ? raw : {};
+  return {
+    homeOrder: orderedIds(x.homeOrder, HOME_SECTIONS),
+    homeHidden: (Array.isArray(x.homeHidden) ? x.homeHidden : []).filter(id => HOME_SECTIONS.some(d => d.id === id)),
+    tabOrder: orderedIds(x.tabOrder, TAB_DEFS),
+    startTab: START_SCREENS.some(d => d.id === x.startTab) ? x.startTab : 'library'
+  };
+}
+function layoutCfg() {
+  const ex = extras();
+  ex.layout = cleanLayout(ex.layout);
+  return ex.layout;
+}
+let editLayoutMode = false;
+function toggleEditLayout(on) {
+  editLayoutMode = typeof on === 'boolean' ? on : !editLayoutMode;
+  if (tab !== 'home') setTab('home'); else renderHome();
+}
+function moveInOrder(order, id, dir) {
+  const n = order.indexOf(id), m = n + dir;
+  if (n === -1 || m < 0 || m >= order.length) return false;
+  const t = order[n]; order[n] = order[m]; order[m] = t;
+  return true;
+}
+function moveHomeSection(id, dir) {
+  if (guard()) return;
+  if (moveInOrder(layoutCfg().homeOrder, id, dir)) { saveExtras(); renderHome(); }
+}
+function toggleHomeSection(id) {
+  if (guard()) return;
+  const cfg = layoutCfg();
+  const n = cfg.homeHidden.indexOf(id);
+  if (n === -1) cfg.homeHidden.push(id); else cfg.homeHidden.splice(n, 1);
+  saveExtras(); renderHome();
+}
+function moveTabOrder(id, dir) {
+  if (guard()) return;
+  if (moveInOrder(layoutCfg().tabOrder, id, dir)) { saveExtras(); applyTabOrder(); renderHome(); }
+}
+function setStartTab(id) {
+  if (guard() || !START_SCREENS.some(d => d.id === id)) return;
+  layoutCfg().startTab = id;
+  saveExtras(); renderHome();
+  toast('Start Screen: ' + START_SCREENS.find(d => d.id === id).label + ' ✓');
+}
+function resetLayout() {
+  if (guard()) return;
+  extras().layout = cleanLayout(null);
+  saveExtras(); applyTabOrder(); renderHome();
+  toast('Layout Reset ✓');
+}
+function applyTabOrder() {
+  const nav = typeof document !== 'undefined' && $('tabs');
+  if (!nav) return;
+  layoutCfg().tabOrder.forEach(id => { const b = $('tab-' + id); if (b) nav.appendChild(b); });
+}
+function layoutPanelHtml() {
+  const cfg = layoutCfg();
+  return `<div class="card layout-panel">
+    <h3 style="margin-top:0">🧩 Edit Layout</h3>
+    <p class="note">Use ↑ and ↓ on any section below to move it. Hide sections you do not use. Everything saves automatically.</p>
+    <span class="label">Start Screen (Opens When You Launch The Tracker)</span>
+    <div class="chips" style="margin:6px 0 12px">${START_SCREENS.map(d => `<button class="chip ${cfg.startTab === d.id ? 'on' : ''}" onclick="setStartTab('${d.id}')">${d.label}</button>`).join('')}</div>
+    <span class="label">Tab Order</span>
+    ${cfg.tabOrder.map((id, n) => { const d = TAB_DEFS.find(x => x.id === id); return `<div class="layout-tab-row"><span>${n + 1}. ${d.label}</span><button class="btn xs" ${n === 0 ? 'disabled' : ''} onclick="moveTabOrder('${id}',-1)" aria-label="Move ${d.label} Tab Left">↑</button><button class="btn xs" ${n === cfg.tabOrder.length - 1 ? 'disabled' : ''} onclick="moveTabOrder('${id}',1)" aria-label="Move ${d.label} Tab Right">↓</button></div>`; }).join('')}
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px">
+      <button class="btn small" onclick="resetLayout()">Reset Layout</button>
+      <button class="btn small primary" onclick="toggleEditLayout(false)">Done Editing</button>
+    </div>
+  </div>`;
+}
 let extraOpen = {};
 let extraCache = {};
 function toggleExtra(which, id) {
@@ -7761,22 +7874,41 @@ function renderHome() {
     if (picks.length) forYouHtml = `<h2 class="row-head">For You Picks</h2><div class="scroller">${picks.slice(0, 12).map(c => homeCard(c, (c.year || '') + ' · ' + kindLabel(c))).join('')}</div><button class="btn small" onclick="setTab('foryou')">See All For You Picks</button>`;
   }
   if (!forYouHtml) forYouHtml = `<h2 class="row-head">For You</h2><div class="card"><p class="note" style="margin:0 0 10px">Picks based on what you watched and how you rated it.</p><button class="btn gold-soft small" onclick="setTab('foryou')">Open For You</button></div>`;
-  host.innerHTML = `
-    <div class="view-head"><div><h1 class="view-title">Home</h1><p class="sub">Pick up right where you left off.</p></div>
-    <button class="btn small" onclick="setTab('library')">Watched Library</button></div>
-    <div class="stats-hero">
+  const sections = {
+    stats: `<div class="stats-hero">
       <div class="stat-tile gold"><b>${Math.round(t.totalMin / 60).toLocaleString()}</b><span>Hours Invested</span></div>
       <div class="stat-tile teal"><b>${watchStreak()}</b><span>Day Streak</span></div>
       <div class="stat-tile"><b>${cont.length}</b><span>Continue Watching</span></div>
       <div class="stat-tile"><b>${items.filter(i => i.status === 'watched').length}</b><span>Watched</span></div>
-    </div>
-    ${goal}
-    ${typeof backupNudgeHtml === 'function' ? backupNudgeHtml() : ''}
-    ${cont.length ? `<h2 class="row-head">▶ Continue Watching</h2><div class="scroller">${cont.map(i => homeCard(i)).join('')}</div>` : ''}
-    ${week.length ? `<h2 class="row-head">📅 Dropping This Week</h2><div class="rows">${week.map(x => `<div class="row watching-row"><div class="poster" onclick="openDetail('${esc(x.i.id)}')">${posterImg(x.i, true)}</div><div class="row-body"><div class="row-top"><div class="row-title" onclick="openDetail('${esc(x.i.id)}')">${esc(x.i.title)}</div><span class="up-date">${esc(fmtDateNice(x.date, true))}</span></div><div class="row-meta"><span class="meta-pill release">${esc(x.label)}</span></div></div></div>`).join('')}</div>` : ''}
-    ${fav}
-    <h2 class="row-head">Your Lists</h2>${listsPrev}
-    ${forYouHtml}`;
+    </div>`,
+    goal: goal,
+    backup: typeof backupNudgeHtml === 'function' ? backupNudgeHtml() : '',
+    continue: cont.length ? `<h2 class="row-head">▶ Continue Watching</h2><div class="scroller">${cont.map(i => homeCard(i)).join('')}</div>` : '',
+    dropping: week.length ? `<h2 class="row-head">📅 Dropping This Week</h2><div class="rows">${week.map(x => `<div class="row watching-row"><div class="poster" onclick="openDetail('${esc(x.i.id)}')">${posterImg(x.i, true)}</div><div class="row-body"><div class="row-top"><div class="row-title" onclick="openDetail('${esc(x.i.id)}')">${esc(x.i.title)}</div><span class="up-date">${esc(fmtDateNice(x.date, true))}</span></div><div class="row-meta"><span class="meta-pill release">${esc(x.label)}</span></div></div></div>`).join('')}</div>` : '',
+    favorites: fav,
+    lists: `<h2 class="row-head">Your Lists</h2>${listsPrev}`,
+    foryou: forYouHtml
+  };
+  const cfg = layoutCfg();
+  const body = cfg.homeOrder.map((id, n) => {
+    const def = HOME_SECTIONS.find(d => d.id === id);
+    const hidden = cfg.homeHidden.indexOf(id) !== -1;
+    if (!editLayoutMode) return hidden ? '' : (sections[id] || '');
+    const bar = `<div class="layout-edit-bar"><b>${def.label}${hidden ? ' · Hidden' : ''}</b>
+      <button class="btn xs" ${n === 0 ? 'disabled' : ''} onclick="moveHomeSection('${id}',-1)" aria-label="Move ${def.label} Up">↑ Up</button>
+      <button class="btn xs" ${n === cfg.homeOrder.length - 1 ? 'disabled' : ''} onclick="moveHomeSection('${id}',1)" aria-label="Move ${def.label} Down">↓ Down</button>
+      <button class="btn xs" onclick="toggleHomeSection('${id}')">${hidden ? 'Show' : 'Hide'}</button></div>`;
+    const inner = sections[id] || '<p class="note">Nothing Here Right Now — It Fills In When There Is Something To Show.</p>';
+    return bar + `<div class="${hidden ? 'layout-hidden-sec' : ''}">${inner}</div>`;
+  }).join('');
+  host.innerHTML = `
+    <div class="view-head"><div><h1 class="view-title">Home</h1><p class="sub">Pick up right where you left off.</p></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <button class="btn small" onclick="setTab('library')">Watched Library</button>
+      <button class="btn small ${editLayoutMode ? 'primary' : ''}" onclick="toggleEditLayout()">${editLayoutMode ? 'Done Editing' : '🧩 Edit Layout'}</button>
+    </div></div>
+    ${editLayoutMode ? layoutPanelHtml() : ''}
+    ${body}`;
 }
 function renderLists() {
   const host = $('listsBody'); if (!host) return;
@@ -8355,7 +8487,8 @@ function init() {
   updateHistoryUi();
   $('lockBar').classList.toggle('hidden', !locked);
   settings.channels.forEach(ytLoadCache);
-  renderAll();
+  applyTabOrder();
+  setTab(layoutCfg().startTab);
   // Load the cloud copy first, so automatic lookups never replace an edit made on another device
   if (cloudUrl) cloudConnect(false).then(() => queueMissing(false)); else queueMissing(false);
   syncAllChannels(false);
