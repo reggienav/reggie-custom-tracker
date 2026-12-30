@@ -1589,13 +1589,19 @@
 
 <script>
 // =====================================================================
-// REGGIE'S TRACKER v5.0: movies, TV Shows and anime.
+// REGGIE'S TRACKER v5.1: movies, TV Shows and anime.
 // Single drop-in HTML file. 100% compatible with existing localStorage,
 // Firebase Realtime Database (reggie_tracker), and Marvel tracker sync.
 // =====================================================================
 
-const APP_VERSION = '5.0';
+const APP_VERSION = '5.1';
 const APP_UPDATES = [
+  { version: '5.1', date: 'Dec 30, 2026', title: 'Custom Lists, Watch Diary, Tags And My Services', changes: [
+    "Custom Lists And Collections: Date Night With Bubba, MCU In Order, Comfort Rewatches. Progress percent as you watch, ranked or unranked, add from any title with the Lists button.",
+    "Dated Watch Diary: episodes and movies log themselves with date, where, and who with. Edit any entry, or log something manually.",
+    "Tags on any title — Bubba Pick, Rainy Day, Show Shoumic — filter by tag in Lists.",
+    "My Services: pick what you pay for, filter Want To Watch to only those, and see Free On Your Services badges."
+  ] },
   { version: '5.0', date: 'Dec 30, 2026', title: 'New Home Layout, Cast, Trailers And Time Invested', changes: [
     "Brand new layout: Home, Watching, Lists, Plan, Stats, Search. Home shows Continue Watching, what is Dropping This Week, your stats strip, lists and For You picks.",
     "Every title now has collapsible Cast And Crew (tap a person for their titles in your tracker and their top work), Trailer, and More Like This with one-tap add.",
@@ -2858,6 +2864,7 @@ function finishWatching(id) {
   item.status = 'watched';
   item.waiting = false;
   item.watchedOn = today();
+  if (typeof logDiary === 'function') logDiary(item, item.type === 'TV' ? 'Show' : 'Movie', '');
   persist();
   renderAll();
   toast(`Marked "${item.title}" As Watched!`);
@@ -2905,6 +2912,7 @@ function stepEpisode(id, delta) {
   if (nextE === item.curEpisode && item.curSeason === nextS && !item.waiting) return;
   beginChange(`${item.title} → S${nextS} · E${nextE}`, 'progress', item.id);
   if (delta > 0) {
+    if (typeof logDiary === 'function') logDiary(item, 'Episode', 'S' + nextS + ' E' + (item.curEpisode || 1));
     const note = advancePastEpisode(item, nextS, item.curEpisode || 1);
     if (note === 'waiting') toast(`Season ${nextS} Done — "${item.title}" Moved To Waiting For Season ${item.curSeason}`);
     if (note === 'series') toast(`"${item.title}" Finished — Moved To Watched`);
@@ -3265,6 +3273,7 @@ function sortWatchingList(list, mode) {
 
 function filteredWantList() {
   let list = items.filter(i => i.status === 'watchlist');
+  if (typeof servicesOnly !== 'undefined' && servicesOnly && typeof onMyServices === 'function') list = list.filter(i => onMyServices(i));
   if (watchlistKind === 'reacted') list = list.filter(i => findReactions(i).length > 0);
   else if (watchlistKind !== 'all') list = list.filter(i => kindOf(i) === watchlistKind);
   const withPred = list.map(i => ({ i, m: predict(i) }));
@@ -3436,7 +3445,7 @@ function renderWatchlist() {
         <div class="row-body">
           <div class="row-top">
             <div class="row-title" onclick="openDetail('${esc(i.id)}')">${esc(i.title)}</div>
-            <span class="meta-pill match">${m.pct}% match</span>
+            <span class="meta-pill match">${m.pct}% match</span>${typeof servicesBadge === 'function' ? servicesBadge(i) : ''}
           </div>
           <div class="row-meta">
             <span>${i.year || '—'} · ${kindLabel(i)}</span>
@@ -7756,6 +7765,197 @@ function renderLists() {
   const host = $('listsBody'); if (!host) return;
   if (typeof renderListsReal === 'function') { renderListsReal(); return; }
   host.innerHTML = `<div class="view-head"><div><h1 class="view-title">Lists</h1><p class="sub">Custom lists and collections land in the next update.</p></div></div>`;
+}
+
+
+// ================= v5.1: LISTS, DIARY, TAGS, MY SERVICES =================
+let servicesOnly = false;
+let tagFilter = '';
+const COMMON_SERVICES = ['Netflix', 'Prime Video', 'Disney Plus', 'Hulu', 'Max', 'Apple TV Plus', 'Paramount Plus', 'Peacock', 'Crunchyroll', 'YouTube'];
+function onMyServices(i) {
+  const mine = extras().services.map(s => s.toLowerCase());
+  if (!mine.length) return false;
+  return cleanProviders(i.providers).some(p => mine.some(m => p.toLowerCase().indexOf(m.split(' ')[0]) !== -1 || m.indexOf(p.toLowerCase().split(' ')[0]) !== -1));
+}
+function servicesBadge(i) { return onMyServices(i) ? '<span class="meta-pill" style="color:#4ade80;border-color:#4ade80">✓ Free On Your Services</span>' : ''; }
+function toggleService(name) {
+  if (guard()) return;
+  const list = extras().services;
+  const n = list.indexOf(name);
+  if (n === -1) list.push(name); else list.splice(n, 1);
+  saveExtras(); renderAll();
+}
+function toggleServicesOnly() { servicesOnly = !servicesOnly; renderAll(); }
+// ---- Custom Lists ----
+function listProgress(l) {
+  const ids = l.ids.filter(id => items.some(i => i.id === id));
+  const done = ids.filter(id => { const i = items.find(x => x.id === id); return i && i.status === 'watched'; }).length;
+  return { total: ids.length, done, pct: ids.length ? Math.round(done / ids.length * 100) : 0 };
+}
+function createList() {
+  if (guard()) return;
+  const name = prompt('Name Your List', 'Date Night With Bubba');
+  if (!name || !name.trim()) return;
+  extras().lists.push({ id: 'l' + Date.now().toString(36), name: name.trim().slice(0, 60), ranked: false, ids: [], at: Date.now() });
+  saveExtras(); renderAll(); toast('List Created ✓');
+}
+function renameList(id) {
+  const l = extras().lists.find(x => x.id === id); if (!l || guard()) return;
+  const name = prompt('Rename List', l.name);
+  if (!name || !name.trim()) return;
+  l.name = name.trim().slice(0, 60); l.at = Date.now(); saveExtras(); renderAll();
+}
+function deleteList(id) {
+  if (guard()) return;
+  const l = extras().lists.find(x => x.id === id); if (!l) return;
+  if (!confirm('Delete List "' + l.name + '"? Titles Stay In Your Tracker.')) return;
+  extras().lists = extras().lists.filter(x => x.id !== id);
+  saveExtras(); renderAll(); toast('List Deleted');
+}
+function toggleListRanked(id) {
+  const l = extras().lists.find(x => x.id === id); if (!l || guard()) return;
+  l.ranked = !l.ranked; l.at = Date.now(); saveExtras(); renderAll();
+}
+function toggleInList(listId, itemId) {
+  if (guard()) return;
+  const l = extras().lists.find(x => x.id === listId); if (!l) return;
+  const n = l.ids.indexOf(itemId);
+  if (n === -1) l.ids.push(itemId); else l.ids.splice(n, 1);
+  l.at = Date.now(); saveExtras(); renderAll();
+  if (detailId === itemId) renderDetail();
+  toast(n === -1 ? 'Added To ' + l.name + ' ✓' : 'Removed From ' + l.name);
+}
+function moveInList(listId, itemId, dir) {
+  const l = extras().lists.find(x => x.id === listId); if (!l || guard()) return;
+  const n = l.ids.indexOf(itemId), m = n + dir;
+  if (n === -1 || m < 0 || m >= l.ids.length) return;
+  const t = l.ids[n]; l.ids[n] = l.ids[m]; l.ids[m] = t;
+  l.at = Date.now(); saveExtras(); renderAll();
+}
+function listPickerBtn(item) {
+  const lists = extras().lists;
+  return `<button class="btn small" onclick="openListPicker('${esc(item.id)}')">📋 Lists${lists.some(l => l.ids.indexOf(item.id) !== -1) ? ' ✓' : ''}</button>`;
+}
+function openListPicker(itemId) {
+  const item = getEntry(itemId); if (!item) return;
+  const lists = extras().lists;
+  openSheet(sheetHead('Add To A List') + `
+    <p class="note">${esc(item.title)}</p>
+    ${lists.length ? lists.map(l => `<button class="list-line" onclick="toggleInList('${esc(l.id)}','${esc(itemId)}');openListPicker('${esc(itemId)}')"><span class="line-left"><span class="line-text">${esc(l.name)}</span></span><b>${l.ids.indexOf(itemId) !== -1 ? '✓ In List' : '+ Add'}</b></button>`).join('') : '<p class="note">No Lists Yet. Make Your First One:</p>'}
+    <div style="margin-top:14px"><button class="btn primary block" onclick="createList();openListPicker('${esc(itemId)}')">+ New List</button></div>`);
+}
+function listCardHtml(l, full) {
+  const p = listProgress(l);
+  const titles = l.ids.map(id => items.find(i => i.id === id)).filter(Boolean);
+  return `<div class="card list-card">
+    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">
+      <h3 style="margin:0">${esc(l.name)}${l.ranked ? ' · Ranked' : ''}</h3><b>${p.done}/${p.total} · ${p.pct}%</b></div>
+    <div class="progress-track" style="margin:10px 0"><i style="width:${p.pct}%"></i></div>
+    ${titles.length ? `<div class="scroller" style="padding-bottom:4px">${titles.slice(0, full ? 50 : 8).map((i, n) => `<div class="continue-card" onclick="openDetail('${esc(i.id)}')"><div class="poster">${posterImg(i, true)}</div><div class="continue-title">${l.ranked ? '#' + (n + 1) + ' ' : ''}${esc(i.title)}</div><div class="continue-sub">${i.status === 'watched' ? '✓ Watched' : i.status === 'watching' ? '▶ Watching' : 'Want To Watch'}${isNum(i.my) ? ' · ' + fmt(i.my) : ''}</div></div>`).join('')}</div>` : '<p class="note">Empty. Open Any Title And Tap Lists To Add It.</p>'}
+    ${full ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+      <button class="btn xs" onclick="renameList('${esc(l.id)}')">Rename</button>
+      <button class="btn xs" onclick="toggleListRanked('${esc(l.id)}')">${l.ranked ? 'Unranked' : 'Make Ranked'}</button>
+      <button class="btn xs" onclick="deleteList('${esc(l.id)}')">Delete List</button></div>
+      ${l.ranked && titles.length > 1 ? `<div class="note" style="margin-top:8px">${titles.map((i, n) => `<div>#${n + 1} ${esc(i.title)} <button class="btn xs" onclick="moveInList('${esc(l.id)}','${esc(i.id)}',-1)">↑</button> <button class="btn xs" onclick="moveInList('${esc(l.id)}','${esc(i.id)}',1)">↓</button> <button class="btn xs" onclick="toggleInList('${esc(l.id)}','${esc(i.id)}')">✕</button></div>`).join('')}</div>` : ''}` : ''}
+  </div>`;
+}
+function listsPreviewHtml() {
+  const lists = extras().lists;
+  if (!lists.length) return `<div class="card"><p class="note" style="margin:0 0 10px">Make lists like Date Night With Bubba, MCU In Order, Comfort Rewatches — with progress as you watch.</p><button class="btn gold-soft small" onclick="setTab('lists')">Create A List</button></div>`;
+  return `<div class="cards">${lists.slice(0, 4).map(l => listCardHtml(l, false)).join('')}</div>`;
+}
+// ---- Diary ----
+function logDiary(item, kind, label) {
+  if (!item) return;
+  const diary = extras().diary;
+  diary.unshift({ id: 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), date: today(), itemId: item.id,
+    title: item.title + (label ? ' · ' + label : ''), kind: kind || '', where: cleanProviders(item.providers)[0] || '',
+    withWho: item.withMeghan ? 'Meghan' : '', note: '', at: Date.now() });
+  extras().diary = diary.slice(0, 3000);
+  saveExtras();
+}
+function editDiary(id) {
+  const d = extras().diary.find(x => x.id === id); if (!d || guard()) return;
+  const where = prompt('Where Did You Watch It?', d.where || '');
+  if (where === null) return;
+  const withWho = prompt('Who With?', d.withWho || '');
+  if (withWho === null) return;
+  const note = prompt('Note (Optional)', d.note || '');
+  if (note === null) return;
+  d.where = where.slice(0, 60); d.withWho = withWho.slice(0, 60); d.note = note.slice(0, 200);
+  saveExtras(); renderAll();
+}
+function deleteDiary(id) {
+  if (guard()) return;
+  extras().diary = extras().diary.filter(x => x.id !== id);
+  saveExtras(); renderAll();
+}
+function addDiaryManual() {
+  if (guard()) return;
+  const title = prompt('What Did You Watch?');
+  if (!title || !title.trim()) return;
+  const withWho = prompt('Who With? (Optional)', '') || '';
+  extras().diary.unshift({ id: 'd' + Date.now().toString(36), date: today(), itemId: '', title: title.trim().slice(0, 160), kind: 'Manual', where: '', withWho: withWho.slice(0, 60), note: '', at: Date.now() });
+  saveExtras(); renderAll(); toast('Logged In Diary ✓');
+}
+function diaryHtml(limit) {
+  const diary = extras().diary.slice().sort((a, b) => b.date.localeCompare(a.date) || b.at - a.at);
+  if (!diary.length) return '<p class="note">Your diary fills in by itself when you finish episodes and movies. Date, where, and who with — so you can always answer "what did we watch that night?"</p>';
+  let lastDate = '';
+  return diary.slice(0, limit || 60).map(d => {
+    const head = d.date !== lastDate ? `<div class="watch-group-head">${esc(fmtDateNice(d.date, true))}</div>` : '';
+    lastDate = d.date;
+    return head + `<div class="row" style="padding:10px 12px"><div class="row-body">
+      <div class="row-title" ${d.itemId ? `onclick="openDetail('${esc(d.itemId)}')"` : ''}>${esc(d.title)}</div>
+      <div class="row-meta"><span>${esc([d.kind, d.where, d.withWho ? 'With ' + d.withWho : '', d.note].filter(Boolean).join(' · ') || 'Logged')}</span></div>
+      <div class="row-actions"><button class="btn xs" onclick="editDiary('${esc(d.id)}')">Edit Where / Who</button><button class="btn xs" onclick="deleteDiary('${esc(d.id)}')">Delete</button></div>
+    </div></div>`;
+  }).join('');
+}
+// ---- Tags ----
+function tagsBlock(item) {
+  const dis = locked ? 'disabled' : '';
+  return `<div class="section"><span class="label">Tags</span>
+    <div class="chips" style="margin:4px 0 8px">${(item.tags || []).map(t => `<button class="chip on" ${dis} title="Tap To Remove" onclick="removeTag('${esc(item.id)}','${esc(t.replace(/'/g, ''))}')">${esc(t)} ✕</button>`).join('') || '<span class="note">No Tags Yet — Bubba Pick, Rainy Day, Show Shoumic…</span>'}</div>
+    <div style="display:flex;gap:6px"><input id="tagInput" class="field" style="flex:1" placeholder="Add A Tag" ${dis} onkeydown="if(event.key==='Enter'){addTag('${esc(item.id)}',this.value);this.value=''}">
+    <button class="btn small" ${dis} onclick="addTag('${esc(item.id)}',document.getElementById('tagInput').value)">Add Tag</button></div></div>`;
+}
+function addTag(id, raw) {
+  const item = items.find(i => i.id === id); const v = String(raw || '').trim().slice(0, 30);
+  if (!item || !v || guard()) return;
+  item.tags = cleanTags((item.tags || []).concat([v]));
+  persist(); renderAll(); renderDetail(); toast('Tag Added ✓');
+}
+function removeTag(id, tag) {
+  const item = items.find(i => i.id === id); if (!item || guard()) return;
+  item.tags = (item.tags || []).filter(t => t !== tag);
+  persist(); renderAll(); renderDetail();
+}
+function allTags() {
+  const set = {};
+  items.forEach(i => (i.tags || []).forEach(t => { set[t] = (set[t] || 0) + 1; }));
+  return Object.keys(set).sort();
+}
+function setTagFilter(t) { tagFilter = tagFilter === t ? '' : t; renderAll(); }
+// ---- Lists view ----
+function renderListsReal() {
+  const host = $('listsBody'); if (!host) return;
+  const lists = extras().lists;
+  const tags = allTags();
+  host.innerHTML = `
+    <div class="view-head"><div><h1 class="view-title">Lists</h1><p class="sub">Your collections, diary, tags and services.</p></div>
+    <button class="btn primary small" onclick="createList()">+ New List</button></div>
+    ${lists.length ? `<div class="cards">${lists.map(l => listCardHtml(l, true)).join('')}</div>`
+      : '<div class="empty"><b>No Lists Yet</b>Date Night With Bubba, MCU In Order, Comfort Rewatches — make your first list, then add titles from any detail page.</div>'}
+    <h2 class="row-head">📺 My Services</h2>
+    <div class="card"><p class="note" style="margin:0 0 10px">Pick what you pay for. Want To Watch can filter to only those, and titles badge Free On Your Services.</p>
+      <div class="chips" style="margin:0 0 10px">${COMMON_SERVICES.map(s => `<button class="chip ${extras().services.indexOf(s) !== -1 ? 'on' : ''}" onclick="toggleService('${esc(s)}')">${esc(s)}</button>`).join('')}</div>
+      <button class="btn small ${servicesOnly ? 'primary' : ''}" onclick="toggleServicesOnly()">${servicesOnly ? '✓ Showing Only My Services In Want To Watch' : 'Filter Want To Watch To My Services'}</button></div>
+    ${tags.length ? `<h2 class="row-head">🏷 Tags</h2><div class="chips">${tags.map(t => `<button class="chip ${tagFilter === t ? 'on' : ''}" onclick="setTagFilter('${esc(t.replace(/'/g, ''))}')">${esc(t)}</button>`).join('')}</div>
+      ${tagFilter ? `<div class="rows">${items.filter(i => (i.tags || []).indexOf(tagFilter) !== -1).map(i => `<div class="row"><div class="poster" onclick="openDetail('${esc(i.id)}')">${posterImg(i, true)}</div><div class="row-body"><div class="row-title" onclick="openDetail('${esc(i.id)}')">${esc(i.title)}</div><div class="row-meta"><span>${i.year || ''} · ${kindLabel(i)} · ${i.status === 'watched' ? 'Watched' : i.status === 'watching' ? 'Watching' : 'Want To Watch'}</span></div></div></div>`).join('')}</div>` : ''}` : ''}
+    <h2 class="row-head">📖 Watch Diary</h2>
+    <div style="margin-bottom:10px"><button class="btn small gold-soft" onclick="addDiaryManual()">+ Log Something Manually</button></div>
+    <div class="rows">${diaryHtml(80)}</div>`;
 }
 
 // ---------------------------------------------------------------- START
