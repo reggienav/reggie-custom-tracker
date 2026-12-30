@@ -1563,13 +1563,19 @@
 
 <script>
 // =====================================================================
-// REGGIE'S TRACKER v3.7: movies, TV shows and anime.
+// REGGIE'S TRACKER v3.8: movies, TV shows and anime.
 // Single drop-in HTML file. 100% compatible with existing localStorage,
 // Firebase Realtime Database (reggie_tracker), and Marvel tracker sync.
 // =====================================================================
 
-const APP_VERSION = '3.7';
+const APP_VERSION = '3.8';
 const APP_UPDATES = [
+  { version: '3.8', date: 'Dec 30, 2026', title: 'Status buttons toggle off', changes: [
+    "Tapped Watching, Watched or Want to watch by accident? Tap the same button again to untoggle it — it goes back to where it was.",
+    "If it was a brand-new accidental add with no rating, untoggling removes it completely. Anything with a rating is never deleted, it just moves back to Want to Watch.",
+    "Rewatching something? Tapping Watching or Watched again just stops the rewatch and keeps it in Watched.",
+    "Every untoggle is in the Log and Undo/Redo up top covers it."
+  ] },
   { version: '3.7', date: 'Dec 30, 2026', title: 'Pause position: minutes left on any show or movie', changes: [
     "Paused mid-episode or mid-movie? Save the minutes left in Details and the Watching card shows it, like Next up S7 E14 · 17 min left.",
     "Moving to the next episode or finishing clears the pause automatically."
@@ -1854,6 +1860,7 @@ function normalizeItem(raw) {
     rewatching: Boolean(raw.rewatching),
     watchCount: Math.max(0, Math.min(999, Number(raw.watchCount) || 0)),
     resumeMinLeft: Math.max(0, Math.min(9999, Number(raw.resumeMinLeft) || 0)),
+    prevStatus: ['watching', 'watched', 'watchlist', 'none'].includes(raw.prevStatus) ? raw.prevStatus : '',
     startedOn: /^\d{4}-\d{2}-\d{2}$/.test(raw.startedOn || '') ? raw.startedOn : '',
     watchedOn: /^\d{4}-\d{2}-\d{2}$/.test(raw.watchedOn || '') ? raw.watchedOn : '',
     notes: raw.notes ? String(raw.notes) : '',
@@ -2048,6 +2055,7 @@ function ensureSaved(id, status) {
     startedOn: st === 'watching' ? today() : '',
     curSeason: st === 'watching' && c.type === 'TV' ? 1 : 0,
     curEpisode: st === 'watching' && c.type === 'TV' ? 1 : 0,
+    prevStatus: 'none',
     addedAt: Date.now()
   }));
   items.push(item);
@@ -3463,6 +3471,7 @@ function startRewatch(id) {
   const item = items.find(i => i.id === id);
   if (!item) return;
   beginChange(`Started rewatching ${item.title}`, 'watch', item.id);
+  item.prevStatus = 'watched';
   item.status = 'watched';
   if (!item.watchCount) item.watchCount = 1;
   item.rewatching = true;
@@ -3486,16 +3495,60 @@ function finishRewatch(id) {
   if (quickRateId === id) renderQuickRate();
   toast(`"${item.title}" logged as watched ${item.watchCount}×`);
 }
+function statusLabelOf(st) {
+  return st === 'watching' ? 'Currently Watching' : (st === 'watched' ? 'Watched' : 'Want to Watch');
+}
 function setStatusFor(id, status, ctx) {
   if (guard()) return;
   const item = items.find(i => i.id === id);
   if (!item) return;
   const next = normalizeStatus(status);
-  if (item.status === next) return;
+  const tappedActive = item.status === next || (next === 'watching' && isRewatching(item));
+  if (tappedActive) {
+    // Toggle off: undo this status.
+    if (isRewatching(item) && (next === 'watching' || next === 'watched')) {
+      beginChange(`Stopped rewatching ${item.title}`, 'watch', item.id);
+      item.rewatching = false;
+      item.resumeMinLeft = 0;
+      persist(); renderAll();
+      if (detailId === id) renderDetail();
+      if (quickRateId === id) renderQuickRate();
+      toast(`Rewatch stopped — "${item.title}" stays in Watched`);
+      return;
+    }
+    const prev = item.prevStatus;
+    const hasRatings = isNum(item.my) || isNum(item.meghan) || Object.keys(item.seasons || {}).length > 0 || Object.keys(item.episodes || {}).length > 0;
+    if ((!prev || prev === 'none') && !hasRatings) {
+      beginChange(`Removed ${item.title}`, 'remove', item.id);
+      items = items.filter(i => i.id !== id);
+      persist(); renderAll();
+      if (detailId === id) closeDetail();
+      if (quickRateId === id) closeQuickRate();
+      toast(`Removed "${item.title}" — Undo is up top if that was a mistake`);
+      return;
+    }
+    const back = (prev && prev !== 'none' && prev !== item.status) ? prev : 'watchlist';
+    beginChange(`Moved ${item.title} back to ${statusLabelOf(back)}`, 'watch', item.id);
+    item.prevStatus = item.status;
+    item.status = back;
+    item.rewatching = false;
+    item.waiting = false;
+    if (back !== 'watching') item.resumeMinLeft = 0;
+    if (back === 'watching') {
+      if (!item.startedOn) item.startedOn = today();
+      if (item.type === 'TV' && !item.curSeason) { item.curSeason = 1; item.curEpisode = 1; }
+    }
+    persist(); renderAll();
+    if (detailId === id) renderDetail();
+    if (quickRateId === id) renderQuickRate();
+    toast(`Back to ${statusLabelOf(back)}`);
+    return;
+  }
   if (item.status === 'watched' && next === 'watching') { startRewatch(id); return; }
   if (next !== 'watched') item.rewatching = false;
-  const lbl = next === 'watching' ? 'Currently Watching' : (next === 'watched' ? 'Watched' : 'Want to Watch');
+  const lbl = statusLabelOf(next);
   beginChange(`Moved ${item.title} to ${lbl}`, 'watch', item.id);
+  item.prevStatus = item.status;
   item.status = next;
   if (next !== 'watching') item.waiting = false;
   if (item.status === 'watched' && !item.watchedOn) item.watchedOn = today();
@@ -5085,7 +5138,7 @@ function renderQuickRate() {
   const dis = locked ? 'disabled' : '';
   const showMeg = saved && (item.withMeghan || isNum(item.meghan));
   const nSeasons = saved ? Object.keys(item.seasons).length : 0;
-  const btn = (st, label, cls) => `<button class="${item.status === st ? 'on ' + cls : ''}" ${dis} onclick="setStatusFor('${esc(item.id)}','${st}','qr')">${label}</button>`;
+  const btn = (st, label, cls) => `<button class="${item.status === st ? 'on ' + cls : ''}" ${dis} title="${item.status === st ? 'Tap again to untoggle' : ''}" onclick="setStatusFor('${esc(item.id)}','${st}','qr')">${label}</button>`;
   $('quickRateSheet').innerHTML = `
     <div class="sheet-head"><h2>Rate</h2><button class="x" onclick="closeQuickRate()" aria-label="Close">✕</button></div>
     <div style="display:flex;gap:13px;align-items:center">
@@ -5194,7 +5247,7 @@ function renderDetail() {
     return;
   }
 
-  const st = (v, label, cls) => `<button class="${(item.status === v || (v === 'watching' && isRewatching(item))) ? 'on ' + cls : ''}" ${dis} onclick="setStatusFor('${id}','${v}','detail')">${label}</button>`;
+  const st = (v, label, cls) => `<button class="${(item.status === v || (v === 'watching' && isRewatching(item))) ? 'on ' + cls : ''}" ${dis} title="${(item.status === v || (v === 'watching' && isRewatching(item))) ? 'Tap again to untoggle' : ''}" onclick="setStatusFor('${id}','${v}','detail')">${label}</button>`;
   html += `
     <div class="act3">
       <button class="btn" ${dis} onclick="openEdit()">✎ Edit info</button>
