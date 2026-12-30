@@ -1563,13 +1563,17 @@
 
 <script>
 // =====================================================================
-// REGGIE'S TRACKER v3.2: movies, TV shows and anime.
+// REGGIE'S TRACKER v3.3: movies, TV shows and anime.
 // Single drop-in HTML file. 100% compatible with existing localStorage,
 // Firebase Realtime Database (reggie_tracker), and Marvel tracker sync.
 // =====================================================================
 
-const APP_VERSION = '3.2';
+const APP_VERSION = '3.3';
 const APP_UPDATES = [
+  { version: '3.3', date: 'Dec 30, 2026', title: 'Final season and finale labels, Refresh dates button', changes: [
+    "Upcoming and Waiting now say what kind of drop it is: Final Season, Season Premiere, Season Finale, Series Finale, or just a new episode.",
+    "New Refresh dates button on Upcoming and Waiting: re-checks episode counts, next episode dates and release dates online right away."
+  ] },
   { version: '3.2', date: 'Dec 30, 2026', title: 'Waiting for next season, Upcoming tab and episode ratings', changes: [
     "Watchlist now has four tabs: Watching, Want to Watch, Waiting (for the next season) and Upcoming.",
     "Finished a season? Rate the finale and the show moves itself to Waiting, showing the next season and its date when known.",
@@ -1824,6 +1828,7 @@ function normalizeItem(raw) {
     nextEpName: strOf(raw.nextEpName, 120),
     etaDate: dateOr(raw.etaDate),
     etaLabel: strOf(raw.etaLabel, 80),
+    finalSeason: Math.max(0, Math.min(200, Number(raw.finalSeason) || 0)),
     startedOn: /^\d{4}-\d{2}-\d{2}$/.test(raw.startedOn || '') ? raw.startedOn : '',
     watchedOn: /^\d{4}-\d{2}-\d{2}$/.test(raw.watchedOn || '') ? raw.watchedOn : '',
     notes: raw.notes ? String(raw.notes) : '',
@@ -1898,10 +1903,18 @@ function showStatusLine(e) {
   if (!e || e.type !== 'TV') return '';
   const st = String(e.showStatus || '');
   if (/ended|canceled|cancelled/i.test(st)) return 'Ended · ' + (e.seasonCount || seasonTotal(e) || '?') + ' season' + ((e.seasonCount || seasonTotal(e)) === 1 ? '' : 's') + ' total';
-  if (e.nextEpSeason && e.nextEpDate && e.nextEpDate >= today()) return 'Season ' + e.nextEpSeason + ' coming · ' + fmtDateNice(e.nextEpDate);
+  if (e.nextEpSeason && e.nextEpDate && e.nextEpDate >= today()) return (e.finalSeason === e.nextEpSeason ? 'Final Season ' : 'Season ') + e.nextEpSeason + ' coming · ' + fmtDateNice(e.nextEpDate);
   if (/returning/i.test(st)) return 'Returning series' + (e.seasonCount ? ' · ' + e.seasonCount + ' season' + (e.seasonCount === 1 ? '' : 's') + ' so far' : '');
   if (/production|planned|pilot/i.test(st)) return st;
   return st;
+}
+function epKindLabel(i, season, episode) {
+  const total = epCountOf(i, season);
+  const isFinale = total && episode >= total;
+  if (isFinale && i.finalSeason === season) return 'Series Finale';
+  if (isFinale) return 'Season Finale';
+  if (episode <= 1) return i.finalSeason === season ? 'Final Season Premiere' : 'Season Premiere';
+  return 'New Episode';
 }
 function waitingLine(i) {
   const s = i.curSeason || ((seasonTotal(i) || 0) + 1);
@@ -1910,13 +1923,14 @@ function waitingLine(i) {
   else if (i.etaDate && i.etaDate >= today()) when = ' · ' + fmtDateNice(i.etaDate, true);
   else if (i.etaLabel) when = ' · ' + i.etaLabel;
   else when = ' · date TBA';
-  return '⏳ Waiting on Season ' + s + when;
+  return '⏳ Waiting on Season ' + s + (i.finalSeason === s ? ' · Final Season' : '') + when;
 }
 function nextUpLine(i) {
   const curS = i.curSeason || 1, curE = i.curEpisode || 1;
   let line = 'Next up S' + curS + ' E' + curE;
   const total = epCountOf(i, curS);
   if (total) line += ' of ' + total;
+  if (epCountOf(i, curS) && curE >= epCountOf(i, curS)) line += ' · ' + epKindLabel(i, curS, curE);
   if (i.nextEpSeason === curS && i.nextEpNumber === curE && i.nextEpDate && i.nextEpDate >= today()) {
     line += ' · drops ' + fmtDateNice(i.nextEpDate, true);
   }
@@ -1927,11 +1941,11 @@ function upcomingEntries() {
   items.forEach(i => {
     if (i.type === 'TV' && i.status === 'watching') {
       if (i.nextEpDate && i.nextEpDate >= today() && i.nextEpSeason) {
-        out.push({ i: i, date: i.nextEpDate, label: (i.waiting && i.nextEpNumber <= 1 ? 'Season ' + i.nextEpSeason + ' premiere' : 'S' + i.nextEpSeason + ' E' + i.nextEpNumber + (i.nextEpName ? ' · ' + i.nextEpName : '')) });
+        out.push({ i: i, date: i.nextEpDate, label: epKindLabel(i, i.nextEpSeason, i.nextEpNumber) + ' · S' + i.nextEpSeason + ' E' + i.nextEpNumber + (i.nextEpName ? ' · ' + i.nextEpName : '') });
       } else if (i.waiting && i.etaDate && i.etaDate >= today()) {
-        out.push({ i: i, date: i.etaDate, label: 'Season ' + (i.curSeason || '?') + ' expected' });
+        out.push({ i: i, date: i.etaDate, label: (i.finalSeason === i.curSeason ? 'Final Season ' : 'Season ') + (i.curSeason || '?') + ' expected' });
       } else if (i.waiting) {
-        out.push({ i: i, date: '', label: 'Season ' + (i.curSeason || '?') + (i.etaLabel ? ' · ' + i.etaLabel : ' · date TBA') });
+        out.push({ i: i, date: '', label: (i.finalSeason === i.curSeason ? 'Final Season ' : 'Season ') + (i.curSeason || '?') + (i.etaLabel ? ' · ' + i.etaLabel : ' · date TBA') });
       }
     } else if (i.type === 'Movie' && i.status === 'watchlist' && i.releaseDate && i.releaseDate > today()) {
       out.push({ i: i, date: i.releaseDate, label: 'In theaters' });
@@ -2933,6 +2947,22 @@ function filteredWantList() {
   return withPred;
 }
 
+let refreshingDates = false;
+async function refreshDates(btn) {
+  if (guard() || refreshingDates) return;
+  refreshingDates = true;
+  const old = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = '⟳ Refreshing…'; }
+  const targets = items.filter(i => i.status === 'watching' || i.status === 'watchlist');
+  let changed = 0;
+  for (const i of targets) {
+    try { if (await enrichEntry(i, true)) changed++; } catch (e) {}
+  }
+  if (changed) persist();
+  refreshingDates = false;
+  renderAll();
+  toast(changed ? 'Dates refreshed — ' + changed + ' title' + (changed === 1 ? '' : 's') + ' updated' : 'Dates refreshed — nothing new yet');
+}
 function renderWatchlist() {
   updateNavCounts();
   const watchingAll = items.filter(i => i.status === 'watching' && !i.waiting);
@@ -2960,7 +2990,7 @@ function renderWatchlist() {
     $('watchlistSubtitle').textContent = waiting
       ? 'Seasons finished, next season not out yet. Dates update as news lands.'
       : 'Actively watching now. Rate episodes or whole seasons without moving to Watched.';
-    $('watchlistHeadAction').innerHTML = '';
+    $('watchlistHeadAction').innerHTML = waiting ? `<button class="btn small" ${dis} onclick="refreshDates(this)">⟳ Refresh dates</button>` : '';
     $('watchlistControls').classList.toggle('hidden', pool.length === 0);
     $('watchlistSortSelect').classList.add('hidden');
     $('watchlistKindChips').innerHTML = kindChips();
@@ -3019,7 +3049,7 @@ function renderWatchlist() {
     }
   } else if (watchlistTab === 'upcoming') {
     $('watchlistSubtitle').textContent = 'Next episodes dropping and upcoming movies, soonest first.';
-    $('watchlistHeadAction').innerHTML = '';
+    $('watchlistHeadAction').innerHTML = `<button class="btn small" ${dis} onclick="refreshDates(this)">⟳ Refresh dates</button>`;
     $('watchlistControls').classList.add('hidden');
     const entries = upcomingEntries();
     $('watchlistRows').innerHTML = entries.map(x => {
