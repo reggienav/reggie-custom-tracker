@@ -1407,6 +1407,25 @@
 .list-row-sub{font-size:12px;opacity:.75}
 .list-row-rating{font-weight:800;min-width:38px;text-align:right}
 .list-row .btn{white-space:nowrap}
+
+/* v6.1 sleek themed lists */
+.list-card{padding:0;overflow:hidden;border-radius:16px}
+.list-head{padding:16px 18px;background:linear-gradient(120deg,#2a2f45,#171a28);color:#fff}
+.list-card.marvel .list-head{background:linear-gradient(120deg,#8f0f16,#e62429 55%,#5c0a10)}
+.list-card.bubba .list-head{background:linear-gradient(120deg,#7a4a00,#d99a16 55%,#5c3800)}
+.list-head h3{font-size:19px;font-weight:900;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.list-pill{background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.25);padding:5px 12px;border-radius:999px;font-weight:800;white-space:nowrap}
+.list-chev{background:rgba(0,0,0,.35);width:30px;height:30px;border-radius:50%;display:grid;place-items:center;flex:none}
+.list-card .progress-track{margin:0!important;border-radius:0;height:6px;background:rgba(255,255,255,.08)}
+.list-card .progress-track i{background:linear-gradient(90deg,#e62429,#f5b82e)}
+.list-card.bubba .progress-track i{background:linear-gradient(90deg,#d99a16,#ffe08a)}
+.list-rows{padding:4px 14px 10px}
+.list-row{padding:10px 6px;border-radius:12px}
+.list-row:hover{background:rgba(255,255,255,.04)}
+.list-row .poster{border-radius:8px;box-shadow:0 6px 16px rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.12)}
+.list-row-rating{background:linear-gradient(135deg,#f5b82e,#d99a16);color:#1a1200;border-radius:999px;padding:4px 0;min-width:44px;box-shadow:0 3px 10px rgba(245,184,46,.35)}
+.list-row-rating.none{background:rgba(255,255,255,.07);color:rgba(255,255,255,.45);box-shadow:none}
+.st-watched{color:#2ee6a8;font-weight:700}.st-want{color:#f5b82e;font-weight:700}.st-watching{color:#4cc9f0;font-weight:700}.st-none{color:rgba(255,255,255,.5)}
 </style>
 </head>
 <body>
@@ -1629,13 +1648,16 @@
 
 <script>
 // =====================================================================
-// REGGIE'S TRACKER v6.0: movies, TV Shows and anime.
+// REGGIE'S TRACKER v6.1: movies, TV Shows and anime.
 // Single drop-in HTML file. 100% compatible with existing localStorage,
 // Firebase Realtime Database (reggie_tracker), and Marvel tracker sync.
 // =====================================================================
 
-const APP_VERSION = '6.0';
+const APP_VERSION = '6.1';
 const APP_UPDATES = [
+  { version: '6.1', date: 'Jan 1, 2027', title: 'Themed Sleek Lists', changes: [
+    "All Marvel Movies gets a Marvel red gradient header, red-to-gold progress bar, gold rating badges and status colors. Date Night With Bubba gets warm gold. Names sit on one clean line with the count in a pill."
+  ] },
   { version: '6.0', date: 'Jan 1, 2027', title: 'Sleek Collapsible Lists', changes: [
     "Lists are collapsed bars now. Tap one and it opens as a clean centered column: poster, title, year, watched or not, your rating on the side, + Want button.",
     "Movies added to a list without a status now read Not Watched instead of Watched, and list progress only counts movies you actually marked watched."
@@ -8123,20 +8145,21 @@ function toggleWantFromList(id) {
 const openLists = new Set();
 function toggleListOpen(id) { if (openLists.has(id)) openLists.delete(id); else openLists.add(id); renderAll(); }
 function listRowHtml(l, i, n) {
-  const st = i.status === 'watched' ? '✓ Watched' : i.status === 'watching' ? '▶ Watching' : i.status === 'watchlist' ? 'Want To Watch' : 'Not Watched';
+  const st = i.status === 'watched' ? '<span class="st-watched">✓ Watched</span>' : i.status === 'watching' ? '<span class="st-watching">▶ Watching</span>' : i.status === 'watchlist' ? '<span class="st-want">Want To Watch</span>' : '<span class="st-none">Not Watched</span>';
   return `<div class="list-row"><div class="poster" onclick="openDetail('${esc(i.id)}')">${posterImg(i, true)}</div>
     <div class="list-row-main" onclick="openDetail('${esc(i.id)}')"><div class="list-row-title">${l.ranked ? '#' + (n + 1) + ' ' : ''}${esc(i.title)}</div>
     <div class="list-row-sub">${i.year || ''} · ${st}</div></div>
-    <div class="list-row-rating">${isNum(i.my) ? fmt(i.my) : '—'}</div>
+    <div class="list-row-rating ${isNum(i.my) ? '' : 'none'}">${isNum(i.my) ? fmt(i.my) : '—'}</div>
     ${i.status === 'none' ? `<button class="btn xs primary" onclick="event.stopPropagation();toggleWantFromList('${esc(i.id)}')">+ Want</button>` : i.status === 'watchlist' ? `<button class="btn xs gold-soft" onclick="event.stopPropagation();toggleWantFromList('${esc(i.id)}')">✓ Want</button>` : ''}</div>`;
 }
 function listCardHtml(l, full) {
   const p = listProgress(l);
   const titles = l.ids.map(id => items.find(i => i.id === id)).filter(Boolean);
   const open = !full || openLists.has(l.id);
-  return `<div class="card list-card">
+  const themeCls = /marvel/i.test(l.name) ? ' marvel' : /bubba|date night/i.test(l.name) ? ' bubba' : '';
+  return `<div class="card list-card${themeCls}">
     <div class="list-head" ${full ? `onclick="toggleListOpen('${esc(l.id)}')"` : ''}>
-      <h3>${esc(l.name)}${l.ranked ? ' · Ranked' : ''}</h3><b>${p.done}/${p.total} · ${p.pct}%</b>${full ? `<span class="list-chev">${open ? '▾' : '▸'}</span>` : ''}</div>
+      <h3>${esc(l.name)}${l.ranked ? ' · Ranked' : ''}</h3><span class="list-pill">${p.done}/${p.total} · ${p.pct}%</span>${full ? `<span class="list-chev">${open ? '▾' : '▸'}</span>` : ''}</div>
     <div class="progress-track" style="margin:8px 0"><i style="width:${p.pct}%"></i></div>
     ${open ? (titles.length ? `<div class="list-rows">${titles.slice(0, full ? 300 : 6).map((i, n) => listRowHtml(l, i, n)).join('')}</div>` : '<p class="note">Empty. Tap + Add Title And Search For A Show Or Movie.</p>') : ''}
     ${full && open ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;justify-content:center">
