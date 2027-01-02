@@ -1686,12 +1686,12 @@
 
 <script>
 // =====================================================================
-// REGGIE'S TRACKER v6.5: movies, TV Shows and anime.
+// REGGIE'S TRACKER v6.6: movies, TV Shows and anime.
 // Single drop-in HTML file. 100% compatible with existing localStorage,
 // Firebase Realtime Database (reggie_tracker), and Marvel tracker sync.
 // =====================================================================
 
-const APP_VERSION = '6.5';
+const APP_VERSION = '6.6';
 const APP_UPDATES = [
   { version: '6.1', date: 'Jan 1, 2027', title: 'Themed Sleek Lists', changes: [
     "All Marvel Movies gets a Marvel red gradient header, red-to-gold progress bar, gold rating badges and status colors. Date Night With Bubba gets warm gold. Names sit on one clean line with the count in a pill."
@@ -2247,10 +2247,17 @@ function watchedBeforeBadge(i) {
   if (!before) return '';
   return '✓ Watched Before' + (before > 1 ? ' ' + before + '×' : '');
 }
+function dropTimeLine(i) {
+  const prov = cleanProviders(i && i.providers);
+  const svc = prov.length ? prov[0] : '';
+  if (!svc) return '';
+  const t = /disney/i.test(svc) ? '3:00 AM ET' : /paramount/i.test(svc) ? '3:00 AM ET' : /netflix/i.test(svc) ? '3:00 AM ET' : /hulu/i.test(svc) ? '12:00 AM ET' : /max|hbo/i.test(svc) ? '9:00 PM ET' : /prime|amazon/i.test(svc) ? '8:00 PM ET Night Before' : /apple/i.test(svc) ? '9:00 PM ET Night Before' : /peacock/i.test(svc) ? '6:00 AM ET' : /crunchyroll/i.test(svc) ? 'Simulcast — Check App For Time' : '';
+  return ' · 📺 ' + svc + (t ? ' · ' + t : '');
+}
 function waitingLine(i) {
   const s = i.curSeason || ((seasonTotal(i) || 0) + 1);
   let when = '';
-  if (i.nextEpSeason === s && i.nextEpDate && i.nextEpDate >= today()) when = ' · Premieres ' + fmtDateNice(i.nextEpDate, true) + dropCountSuffix(i);
+  if (i.nextEpSeason === s && i.nextEpDate && i.nextEpDate >= today()) when = ' · Premieres ' + fmtDateNice(i.nextEpDate, true) + dropTimeLine(i) + dropCountSuffix(i);
   else if (i.etaDate && i.etaDate >= today()) when = ' · ' + fmtDateNice(i.etaDate, true);
   else if (i.etaLabel) when = ' · ' + titleCaseWords(i.etaLabel);
   else when = ' · Date TBA';
@@ -2264,7 +2271,7 @@ function nextUpLine(i) {
   if (total) line += ' Of ' + total;
   if (epCountOf(i, curS) && curE >= epCountOf(i, curS)) line += ' · ' + epKindLabel(i, curS, curE);
   if (i.nextEpSeason === curS && i.nextEpNumber === curE && i.nextEpDate && i.nextEpDate >= today()) {
-    line += ' · Drops ' + fmtDateNice(i.nextEpDate, true) + dropCountSuffix(i);
+    line += ' · Drops ' + fmtDateNice(i.nextEpDate, true) + dropTimeLine(i) + dropCountSuffix(i);
   }
   if (i.resumeMinLeft) line += ' · ⏸ ' + i.resumeMinLeft + ' Min Left';
   return line;
@@ -2305,7 +2312,7 @@ function upcomingEntries() {
   items.forEach(i => {
     if (i.type === 'TV' && i.status === 'watching') {
       if (i.nextEpDate && i.nextEpDate >= today() && i.nextEpSeason) {
-        out.push({ i: i, date: i.nextEpDate, label: epKindLabel(i, i.nextEpSeason, i.nextEpNumber) + ' · S' + i.nextEpSeason + ' E' + i.nextEpNumber + (i.nextEpName ? ' · ' + i.nextEpName : '') + dropCountSuffix(i) });
+        out.push({ i: i, date: i.nextEpDate, label: epKindLabel(i, i.nextEpSeason, i.nextEpNumber) + ' · S' + i.nextEpSeason + ' E' + i.nextEpNumber + (i.nextEpName ? ' · ' + i.nextEpName : '') + dropTimeLine(i) + dropCountSuffix(i) });
       } else if (i.waiting && i.etaDate && i.etaDate >= today()) {
         out.push({ i: i, date: i.etaDate, label: (i.finalSeason === i.curSeason ? 'Final Season ' : 'Season ') + (i.curSeason || '?') + ' Expected' });
       } else if (i.waiting) {
