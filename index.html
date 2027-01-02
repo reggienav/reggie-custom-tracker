@@ -1614,13 +1614,17 @@
 
 <script>
 // =====================================================================
-// REGGIE'S TRACKER v5.7: movies, TV Shows and anime.
+// REGGIE'S TRACKER v5.8: movies, TV Shows and anime.
 // Single drop-in HTML file. 100% compatible with existing localStorage,
 // Firebase Realtime Database (reggie_tracker), and Marvel tracker sync.
 // =====================================================================
 
-const APP_VERSION = '5.7';
+const APP_VERSION = '5.8';
 const APP_UPDATES = [
+  { version: '5.8', date: 'Jan 1, 2027', title: 'Add To Lists By Search, Cleaner Lists Tab', changes: [
+    "Every list now has a + Add Title button. Tap it, search any show or movie, tap Add — it lands on that list without leaving the Lists tab.",
+    "Advanced Filters starts closed, and shows no results until you pick an actual filter — no more whole library dumped under Lists."
+  ] },
   { version: '5.7', date: 'Jan 1, 2027', title: 'Advanced Filters Grid Fix', changes: [
     "Fixed Advanced Filters results squeezing into skinny slivers — they now use the same clean grid as Continue Watching.",
     "Sideways poster rows elsewhere are back to normal card width."
@@ -8025,6 +8029,58 @@ function openListPicker(itemId) {
     ${lists.length ? lists.map(l => `<button class="list-line" onclick="toggleInList('${esc(l.id)}','${esc(itemId)}');openListPicker('${esc(itemId)}')"><span class="line-left"><span class="line-text">${esc(l.name)}</span></span><b>${l.ids.indexOf(itemId) !== -1 ? '✓ In List' : '+ Add'}</b></button>`).join('') : '<p class="note">No Lists Yet. Make Your First One:</p>'}
     <div style="margin-top:14px"><button class="btn primary block" onclick="createList();openListPicker('${esc(itemId)}')">+ New List</button></div>`);
 }
+
+let listAddId = '', listAddTimer = null, listAddResults = [];
+function openListAdd(listId) {
+  const l = extras().lists.find(x => x.id === listId); if (!l) return;
+  listAddId = listId; listAddResults = [];
+  openSheet(sheetHead('Add To ' + esc(l.name)) + `
+    <input id="listAddInput" class="field" style="width:100%" placeholder="Search Shows And Movies" autocomplete="off"
+      oninput="clearTimeout(listAddTimer);listAddTimer=setTimeout(()=>listAddSearch(this.value),350)">
+    <p class="note" id="listAddStatus" style="margin:10px 0">Type A Title — Tap Add And It Lands On This List.</p>
+    <div id="listAddResults"></div>`);
+  setTimeout(() => { const el = document.getElementById('listAddInput'); if (el) el.focus(); }, 60);
+}
+async function listAddSearch(q) {
+  q = String(q || '').trim();
+  const box = document.getElementById('listAddResults'), st = document.getElementById('listAddStatus');
+  if (!box) return;
+  if (!q) { box.innerHTML = ''; if (st) st.textContent = 'Type A Title — Tap Add And It Lands On This List.'; return; }
+  if (st) st.textContent = 'Searching...';
+  const local = items.filter(i => i.title.toLowerCase().indexOf(q.toLowerCase()) !== -1).slice(0, 8);
+  let remote = [];
+  try { remote = (await searchTitles(q, 'all')) || []; } catch (e) { remote = []; }
+  const seen = {}; listAddResults = [];
+  local.concat(remote).forEach(c => { const key = (c.title || '').toLowerCase() + '|' + (c.year || ''); if (!seen[key]) { seen[key] = 1; listAddResults.push(remember(c)); } });
+  listAddResults = listAddResults.slice(0, 20);
+  renderListAddResults();
+}
+function renderListAddResults() {
+  const box = document.getElementById('listAddResults'), st = document.getElementById('listAddStatus');
+  const l = extras().lists.find(x => x.id === listAddId);
+  if (!box || !l) return;
+  if (st) st.textContent = listAddResults.length ? listAddResults.length + ' Result' + (listAddResults.length === 1 ? '' : 's') + ' — Tap Add' : 'Nothing Found. Check The Spelling.';
+  box.innerHTML = listAddResults.map(c => {
+    const saved = findSaved(c);
+    const inList = saved && l.ids.indexOf(saved.id) !== -1;
+    return `<div class="row"><div class="poster">${posterImg(c, true)}</div><div class="row-body">
+      <div class="row-top"><div class="row-title">${esc(c.title)}</div></div>
+      <div class="row-meta"><span>${c.year || 'Year Unknown'} · ${kindLabel(c)}${saved ? ' · In Your Tracker' : ''}</span></div>
+      <div class="row-actions"><button class="btn small ${inList ? '' : 'primary'}" onclick="addResultToList('${esc(c.id)}')">${inList ? '✓ In List — Tap To Remove' : '+ Add To ' + esc(l.name)}</button></div>
+    </div></div>`;
+  }).join('');
+}
+function addResultToList(candId) {
+  if (guard()) return;
+  const l = extras().lists.find(x => x.id === listAddId); if (!l) return;
+  const cand = listAddResults.find(c => c.id === candId) || getEntry(candId); if (!cand) return;
+  let saved = findSaved(cand);
+  if (!saved) { saved = ensureSaved(candId, 'watchlist'); if (!saved) return; saved.status = 'watchlist'; persist(); queueEnrich(saved.id); }
+  const n = l.ids.indexOf(saved.id);
+  if (n === -1) l.ids.push(saved.id); else l.ids.splice(n, 1);
+  l.at = Date.now(); saveExtras(); renderAll(); renderListAddResults();
+  toast(n === -1 ? 'Added ' + saved.title + ' To ' + l.name + ' ✓' : 'Removed ' + saved.title + ' From ' + l.name);
+}
 function listCardHtml(l, full) {
   const p = listProgress(l);
   const titles = l.ids.map(id => items.find(i => i.id === id)).filter(Boolean);
@@ -8032,8 +8088,9 @@ function listCardHtml(l, full) {
     <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">
       <h3 style="margin:0">${esc(l.name)}${l.ranked ? ' · Ranked' : ''}</h3><b>${p.done}/${p.total} · ${p.pct}%</b></div>
     <div class="progress-track" style="margin:10px 0"><i style="width:${p.pct}%"></i></div>
-    ${titles.length ? `<div class="scroller" style="padding-bottom:4px">${titles.slice(0, full ? 50 : 8).map((i, n) => `<div class="continue-card" onclick="openDetail('${esc(i.id)}')"><div class="poster">${posterImg(i, true)}</div><div class="continue-title">${l.ranked ? '#' + (n + 1) + ' ' : ''}${esc(i.title)}</div><div class="continue-sub">${i.status === 'watched' ? '✓ Watched' : i.status === 'watching' ? '▶ Watching' : 'Want To Watch'}${isNum(i.my) ? ' · ' + fmt(i.my) : ''}</div></div>`).join('')}</div>` : '<p class="note">Empty. Open Any Title And Tap Lists To Add It.</p>'}
+    ${titles.length ? `<div class="scroller" style="padding-bottom:4px">${titles.slice(0, full ? 50 : 8).map((i, n) => `<div class="continue-card" onclick="openDetail('${esc(i.id)}')"><div class="poster">${posterImg(i, true)}</div><div class="continue-title">${l.ranked ? '#' + (n + 1) + ' ' : ''}${esc(i.title)}</div><div class="continue-sub">${i.status === 'watched' ? '✓ Watched' : i.status === 'watching' ? '▶ Watching' : 'Want To Watch'}${isNum(i.my) ? ' · ' + fmt(i.my) : ''}</div></div>`).join('')}</div>` : '<p class="note">Empty. Tap + Add Title And Search For A Show Or Movie.</p>'}
     ${full ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+      <button class="btn xs primary" onclick="openListAdd('${esc(l.id)}')">+ Add Title</button>
       <button class="btn xs" onclick="renameList('${esc(l.id)}')">Rename</button>
       <button class="btn xs" onclick="toggleListRanked('${esc(l.id)}')">${l.ranked ? 'Unranked' : 'Make Ranked'}</button>
       <button class="btn xs" onclick="deleteList('${esc(l.id)}')">Delete List</button></div>
@@ -8285,6 +8342,9 @@ function statsExtras2() {
 
 // ================= v5.3: ADVANCED FILTERS, CSV/BACKUP, POSTER PICKER, CATCH-UP, ENDING =================
 let advFilter = { maxRuntime: 0, decade: 0, service: '', minRating: 0, status: 'all', kind: 'all' };
+let advOpen = false;
+function advActive() { return advFilter.status !== 'all' || advFilter.kind !== 'all' || !!advFilter.maxRuntime || !!advFilter.decade || !!advFilter.minRating || !!advFilter.service; }
+function toggleAdvOpen() { advOpen = !advOpen; renderAll(); }
 function applyAdvFilter(list, f) {
   f = f || advFilter;
   return list.filter(i => {
@@ -8312,7 +8372,7 @@ function loadAdvFilter(n) {
   const f = extras().savedFilters[n];
   if (!f) return;
   advFilter = Object.assign({ maxRuntime: 0, decade: 0, service: '', minRating: 0, status: 'all', kind: 'all' }, f.f);
-  renderAll();
+  advOpen = true; renderAll();
 }
 function deleteAdvFilter(n) {
   extras().savedFilters.splice(n, 1);
@@ -8322,6 +8382,15 @@ function advFiltersHtml() {
   const results = applyAdvFilter(items.slice());
   const decades = [...new Set(items.map(i => i.year ? Math.floor(i.year / 10) * 10 : 0).filter(Boolean))].sort();
   const sel = (field, label, opts) => `<div><span class="label">${label}</span><select class="field" style="width:100%" onchange="setAdv('${field}',this.value)">${opts.map(o => `<option value="${o[0]}" ${String(advFilter[field]) === String(o[0]) ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></div>`;
+  if (!advOpen) return `<h2 class="row-head">🔎 Advanced Filters</h2><div class="card"><p class="note" style="margin:0 0 10px">Filter Your Whole Tracker By Status, Runtime, Decade, Rating Or Service.</p><button class="btn small primary" onclick="toggleAdvOpen()">Open Advanced Filters</button></div>
+  <h2 class="row-head">💾 Export And Backup</h2><div class="card">
+    <p class="note" style="margin:0 0 10px">Your data lives in Firebase and this browser, but a file you own is forever. ${extras().lastBackup ? 'Last Backup: ' + esc(fmtDateNice(new Date(extras().lastBackup).toISOString().slice(0, 10), true)) + '.' : 'No Backup Downloaded Yet.'}</p>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <button class="btn small primary" onclick="exportCsv()">⬇ Export CSV</button>
+      <button class="btn small gold-soft" onclick="exportFullBackup()">⬇ Full Backup File</button>
+    </div>
+    <p class="note" style="margin:10px 0 0">Auto-Backup Reminder: if it has been over a week, Home will nudge you. Browsers need your tap to download a file, so it can never happen silently behind your back.</p>
+  </div>`;
   return `<h2 class="row-head">🔎 Advanced Filters</h2><div class="card">
     <div class="filter-grid">
       ${sel('status', 'Status', [['all', 'All Statuses'], ['watched', 'Watched'], ['watching', 'Watching'], ['watchlist', 'Want To Watch']])}
@@ -8335,8 +8404,10 @@ function advFiltersHtml() {
       <button class="btn small gold-soft" onclick="saveAdvFilter()">💾 Save This Filter</button>
       ${extras().savedFilters.map((f, n) => `<span><button class="chip" onclick="loadAdvFilter(${n})">${esc(f.name)}</button><button class="btn xs" title="Delete Saved Filter" onclick="deleteAdvFilter(${n})">✕</button></span>`).join('')}
     </div>
-    <p class="note">${results.length} Match${results.length === 1 ? '' : 'es'}</p>
-    <div class="continue-row">${results.slice(0, 30).map(i => homeCard(i, (i.year || '') + ' · ' + kindLabel(i) + (i.runtime ? ' · ' + fmtLen(i.runtime) : ''))).join('') || '<p class="note">Nothing Matches. Loosen A Filter.</p>'}</div>
+    ${advActive() ? `<p class="note">${results.length} Match${results.length === 1 ? '' : 'es'}</p>
+    <div class="continue-row">${results.slice(0, 30).map(i => homeCard(i, (i.year || '') + ' · ' + kindLabel(i) + (i.runtime ? ' · ' + fmtLen(i.runtime) : ''))).join('') || '<p class="note">Nothing Matches. Loosen A Filter.</p>'}</div>`
+    : '<p class="note">Pick A Filter Above And Matches Show Here. Nothing Picked = Nothing Dumped On Screen.</p>'}
+    <div style="margin-top:10px"><button class="btn small" onclick="toggleAdvOpen()">Close Advanced Filters</button></div>
   </div>
   <h2 class="row-head">💾 Export And Backup</h2><div class="card">
     <p class="note" style="margin:0 0 10px">Your data lives in Firebase and this browser, but a file you own is forever. ${extras().lastBackup ? 'Last Backup: ' + esc(fmtDateNice(new Date(extras().lastBackup).toISOString().slice(0, 10), true)) + '.' : 'No Backup Downloaded Yet.'}</p>
