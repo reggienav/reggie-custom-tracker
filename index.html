@@ -523,7 +523,8 @@
   .continue-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; padding: 2px 2px 8px; }
   @media (max-width: 480px) { .continue-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } }
   @media (min-width: 1000px) { .continue-row { grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); } }
-  .continue-card { min-width: 0; width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px; cursor: pointer; }
+  .continue-card { min-width: 0; width: 100%;
+  .scroller .continue-card { flex: 0 0 132px; width: auto; } background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px; cursor: pointer; }
   .continue-card:hover { border-color: var(--line-strong); }
   .continue-card .poster { width: 100%; border-radius: 8px; box-shadow: none; }
   .continue-card .poster::after { display: none; }
@@ -1613,13 +1614,17 @@
 
 <script>
 // =====================================================================
-// REGGIE'S TRACKER v5.6: movies, TV Shows and anime.
+// REGGIE'S TRACKER v5.7: movies, TV Shows and anime.
 // Single drop-in HTML file. 100% compatible with existing localStorage,
 // Firebase Realtime Database (reggie_tracker), and Marvel tracker sync.
 // =====================================================================
 
-const APP_VERSION = '5.6';
+const APP_VERSION = '5.7';
 const APP_UPDATES = [
+  { version: '5.7', date: 'Jan 1, 2027', title: 'Advanced Filters Grid Fix', changes: [
+    "Fixed Advanced Filters results squeezing into skinny slivers — they now use the same clean grid as Continue Watching.",
+    "Sideways poster rows elsewhere are back to normal card width."
+  ] },
   { version: '5.6', date: 'Jan 1, 2027', title: 'Continue Watching Grid', changes: [
     "Continue Watching is now a grid that stacks in rows instead of one giant sideways row, on both the Watching tab and Home.",
     "Cards stay a normal poster size on wide screens too, so everything is visible at a glance with no sideways scrolling."
@@ -8331,7 +8336,7 @@ function advFiltersHtml() {
       ${extras().savedFilters.map((f, n) => `<span><button class="chip" onclick="loadAdvFilter(${n})">${esc(f.name)}</button><button class="btn xs" title="Delete Saved Filter" onclick="deleteAdvFilter(${n})">✕</button></span>`).join('')}
     </div>
     <p class="note">${results.length} Match${results.length === 1 ? '' : 'es'}</p>
-    <div class="scroller">${results.slice(0, 30).map(i => homeCard(i, (i.year || '') + ' · ' + kindLabel(i) + (i.runtime ? ' · ' + fmtLen(i.runtime) : ''))).join('') || '<p class="note">Nothing Matches. Loosen A Filter.</p>'}</div>
+    <div class="continue-row">${results.slice(0, 30).map(i => homeCard(i, (i.year || '') + ' · ' + kindLabel(i) + (i.runtime ? ' · ' + fmtLen(i.runtime) : ''))).join('') || '<p class="note">Nothing Matches. Loosen A Filter.</p>'}</div>
   </div>
   <h2 class="row-head">💾 Export And Backup</h2><div class="card">
     <p class="note" style="margin:0 0 10px">Your data lives in Firebase and this browser, but a file you own is forever. ${extras().lastBackup ? 'Last Backup: ' + esc(fmtDateNice(new Date(extras().lastBackup).toISOString().slice(0, 10), true)) + '.' : 'No Backup Downloaded Yet.'}</p>
