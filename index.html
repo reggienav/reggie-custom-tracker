@@ -1614,13 +1614,17 @@
 
 <script>
 // =====================================================================
-// REGGIE'S TRACKER v5.8: movies, TV Shows and anime.
+// REGGIE'S TRACKER v5.9: movies, TV Shows and anime.
 // Single drop-in HTML file. 100% compatible with existing localStorage,
 // Firebase Realtime Database (reggie_tracker), and Marvel tracker sync.
 // =====================================================================
 
-const APP_VERSION = '5.8';
+const APP_VERSION = '5.9';
 const APP_UPDATES = [
+  { version: '5.9', date: 'Jan 1, 2027', title: 'Want To Watch Button On Lists', changes: [
+    "Scroll any list and every title has a + Want To Watch button right on its card. Tap it, it is on Want To Watch. Tap again to take it off.",
+    "Lists now show every title in a grid instead of a sideways row, so long lists like All Marvel Movies are easy to scroll."
+  ] },
   { version: '5.8', date: 'Jan 1, 2027', title: 'Add To Lists By Search, Cleaner Lists Tab', changes: [
     "Every list now has a + Add Title button. Tap it, search any show or movie, tap Add — it lands on that list without leaving the Lists tab.",
     "Advanced Filters starts closed, and shows no results until you pick an actual filter — no more whole library dumped under Lists."
@@ -8081,6 +8085,21 @@ function addResultToList(candId) {
   l.at = Date.now(); saveExtras(); renderAll(); renderListAddResults();
   toast(n === -1 ? 'Added ' + saved.title + ' To ' + l.name + ' ✓' : 'Removed ' + saved.title + ' From ' + l.name);
 }
+
+function wantBtnHtml(i) {
+  if (i.status === 'watched') return `<button class="btn xs" disabled style="width:100%;margin-top:6px">✓ Watched</button>`;
+  if (i.status === 'watching') return `<button class="btn xs" disabled style="width:100%;margin-top:6px">▶ Watching</button>`;
+  if (i.status === 'watchlist') return `<button class="btn xs gold-soft" style="width:100%;margin-top:6px" onclick="event.stopPropagation();toggleWantFromList('${esc(i.id)}')">✓ Want To Watch</button>`;
+  return `<button class="btn xs primary" style="width:100%;margin-top:6px" onclick="event.stopPropagation();toggleWantFromList('${esc(i.id)}')">+ Want To Watch</button>`;
+}
+function toggleWantFromList(id) {
+  if (guard()) return;
+  const i = items.find(x => x.id === id); if (!i) return;
+  if (i.status === 'watchlist') { i.status = ''; toast('Removed ' + i.title + ' From Want To Watch'); }
+  else if (!i.status) { i.status = 'watchlist'; toast('Added ' + i.title + ' To Want To Watch ✓'); }
+  else return;
+  persist(); renderAll();
+}
 function listCardHtml(l, full) {
   const p = listProgress(l);
   const titles = l.ids.map(id => items.find(i => i.id === id)).filter(Boolean);
@@ -8088,7 +8107,7 @@ function listCardHtml(l, full) {
     <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">
       <h3 style="margin:0">${esc(l.name)}${l.ranked ? ' · Ranked' : ''}</h3><b>${p.done}/${p.total} · ${p.pct}%</b></div>
     <div class="progress-track" style="margin:10px 0"><i style="width:${p.pct}%"></i></div>
-    ${titles.length ? `<div class="scroller" style="padding-bottom:4px">${titles.slice(0, full ? 50 : 8).map((i, n) => `<div class="continue-card" onclick="openDetail('${esc(i.id)}')"><div class="poster">${posterImg(i, true)}</div><div class="continue-title">${l.ranked ? '#' + (n + 1) + ' ' : ''}${esc(i.title)}</div><div class="continue-sub">${i.status === 'watched' ? '✓ Watched' : i.status === 'watching' ? '▶ Watching' : 'Want To Watch'}${isNum(i.my) ? ' · ' + fmt(i.my) : ''}</div></div>`).join('')}</div>` : '<p class="note">Empty. Tap + Add Title And Search For A Show Or Movie.</p>'}
+    ${titles.length ? `<div class="${full ? 'continue-row' : 'scroller'}" style="padding-bottom:4px">${titles.slice(0, full ? 200 : 8).map((i, n) => `<div class="continue-card" onclick="openDetail('${esc(i.id)}')"><div class="poster">${posterImg(i, true)}</div><div class="continue-title">${l.ranked ? '#' + (n + 1) + ' ' : ''}${esc(i.title)}</div><div class="continue-sub">${i.year || ''}${i.status === 'watched' ? ' · ✓ Watched' : i.status === 'watching' ? ' · ▶ Watching' : i.status === 'watchlist' ? ' · Want To Watch' : ''}${isNum(i.my) ? ' · ' + fmt(i.my) : ''}</div>${full ? wantBtnHtml(i) : ''}</div>`).join('')}</div>` : '<p class="note">Empty. Tap + Add Title And Search For A Show Or Movie.</p>'}
     ${full ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
       <button class="btn xs primary" onclick="openListAdd('${esc(l.id)}')">+ Add Title</button>
       <button class="btn xs" onclick="renameList('${esc(l.id)}')">Rename</button>
