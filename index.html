@@ -1430,6 +1430,23 @@
 .list-card{display:block;width:100%}
 .list-head{width:100%;box-sizing:border-box}
 .list-rows{width:100%;box-sizing:border-box}
+
+/* v6.3 marvel tracker table rows */
+.list-row{gap:14px;padding:14px 10px}
+.list-check{width:34px;height:34px;flex:none;border-radius:9px;border:2px solid rgba(255,255,255,.25);background:transparent;color:#fff;font-size:19px;font-weight:900;cursor:pointer;display:grid;place-items:center}
+.list-check.on{background:#e62429;border-color:#e62429;box-shadow:0 0 14px rgba(230,36,41,.65)}
+.list-num{color:rgba(255,255,255,.55);font-weight:800;min-width:34px}
+.list-row .poster{width:54px;min-width:54px}
+.list-row-title{font-size:17px;white-space:normal}
+.list-row-title.done{text-decoration:line-through;text-decoration-color:#e62429;text-decoration-thickness:3px;color:rgba(255,255,255,.75)}
+.type-pill{background:rgba(255,255,255,.1);border-radius:6px;padding:2px 8px;font-size:11px;font-weight:800;letter-spacing:.5px;margin-left:6px}
+.rate-box{min-width:64px;text-align:center;padding:10px 0;border-radius:10px;font-size:19px;font-weight:900;border:1px solid}
+.rate-me{color:#38bdf8;border-color:rgba(56,189,248,.45);background:rgba(56,189,248,.08)}
+.rate-meg{color:#f472b6;border-color:rgba(244,114,182,.45);background:rgba(244,114,182,.08)}
+.rate-duo{color:#2ee6a8;border-color:rgba(46,230,168,.5);background:rgba(46,230,168,.08)}
+.rate-box.empty{color:rgba(255,255,255,.3);border-color:rgba(255,255,255,.12);background:transparent}
+.list-actions{display:flex;flex-direction:column;gap:6px}
+@media(max-width:760px){.rate-meg,.rate-duo{display:none}.list-num{display:none}}
 </style>
 </head>
 <body>
@@ -1652,12 +1669,12 @@
 
 <script>
 // =====================================================================
-// REGGIE'S TRACKER v6.2: movies, TV Shows and anime.
+// REGGIE'S TRACKER v6.3: movies, TV Shows and anime.
 // Single drop-in HTML file. 100% compatible with existing localStorage,
 // Firebase Realtime Database (reggie_tracker), and Marvel tracker sync.
 // =====================================================================
 
-const APP_VERSION = '6.2';
+const APP_VERSION = '6.3';
 const APP_UPDATES = [
   { version: '6.1', date: 'Jan 1, 2027', title: 'Themed Sleek Lists', changes: [
     "All Marvel Movies gets a Marvel red gradient header, red-to-gold progress bar, gold rating badges and status colors. Date Night With Bubba gets warm gold. Names sit on one clean line with the count in a pill."
@@ -8138,6 +8155,13 @@ function wantBtnHtml(i) {
   if (i.status === 'watchlist') return `<button class="btn xs gold-soft" style="width:100%;margin-top:6px" onclick="event.stopPropagation();toggleWantFromList('${esc(i.id)}')">✓ Want To Watch</button>`;
   return `<button class="btn xs primary" style="width:100%;margin-top:6px" onclick="event.stopPropagation();toggleWantFromList('${esc(i.id)}')">+ Want To Watch</button>`;
 }
+function toggleWatchedFromList(id) {
+  if (guard()) return;
+  const i = items.find(x => x.id === id); if (!i) return;
+  if (i.status === 'watched') { i.status = 'none'; i.watchedOn = ''; toast(i.title + ' Marked Not Watched'); }
+  else { i.status = 'watched'; i.watchedOn = today(); toast(i.title + ' Marked Watched ✓'); }
+  persist(); renderAll();
+}
 function toggleWantFromList(id) {
   if (guard()) return;
   const i = items.find(x => x.id === id); if (!i) return;
@@ -8149,12 +8173,22 @@ function toggleWantFromList(id) {
 const openLists = new Set();
 function toggleListOpen(id) { if (openLists.has(id)) openLists.delete(id); else openLists.add(id); renderAll(); }
 function listRowHtml(l, i, n) {
-  const st = i.status === 'watched' ? '<span class="st-watched">✓ Watched</span>' : i.status === 'watching' ? '<span class="st-watching">▶ Watching</span>' : i.status === 'watchlist' ? '<span class="st-want">Want To Watch</span>' : '<span class="st-none">Not Watched</span>';
-  return `<div class="list-row"><div class="poster" onclick="openDetail('${esc(i.id)}')">${posterImg(i, true)}</div>
-    <div class="list-row-main" onclick="openDetail('${esc(i.id)}')"><div class="list-row-title">${l.ranked ? '#' + (n + 1) + ' ' : ''}${esc(i.title)}</div>
-    <div class="list-row-sub">${i.year || ''} · ${st}</div></div>
-    <div class="list-row-rating ${isNum(i.my) ? '' : 'none'}">${isNum(i.my) ? fmt(i.my) : '—'}</div>
-    ${i.status === 'none' ? `<button class="btn xs primary" onclick="event.stopPropagation();toggleWantFromList('${esc(i.id)}')">+ Want</button>` : i.status === 'watchlist' ? `<button class="btn xs gold-soft" onclick="event.stopPropagation();toggleWantFromList('${esc(i.id)}')">✓ Want</button>` : ''}</div>`;
+  const watched = i.status === 'watched';
+  const duo = isNum(i.my) && isNum(i.meghan) ? Math.round((i.my + i.meghan) / 2 * 10) / 10 : null;
+  const box = (v, cls) => `<div class="rate-box ${cls}${isNum(v) ? '' : ' empty'}">${isNum(v) ? fmt(v) : '—'}</div>`;
+  return `<div class="list-row">
+    <button class="list-check ${watched ? 'on' : ''}" title="Mark Watched" onclick="event.stopPropagation();toggleWatchedFromList('${esc(i.id)}')">${watched ? '✓' : ''}</button>
+    <div class="poster" onclick="openDetail('${esc(i.id)}')">${posterImg(i, true)}</div>
+    <div class="list-num">#${String(n + 1).padStart(2, '0')}</div>
+    <div class="list-row-main" onclick="openDetail('${esc(i.id)}')">
+      <div class="list-row-title ${watched ? 'done' : ''}">${esc(i.title)}</div>
+      <div class="list-row-sub">(${i.year || ''})<span class="type-pill">${i.type === 'TV' ? 'SERIES' : 'MOVIE'}</span>${i.status === 'watchlist' ? ' <span class="st-want">Want To Watch</span>' : i.status === 'watching' ? ' <span class="st-watching">▶ Watching</span>' : ''}</div>
+    </div>
+    ${box(i.my, 'rate-me')}${box(i.meghan, 'rate-meg')}${box(duo, 'rate-duo')}
+    <div class="list-actions">
+      <button class="btn xs ${watched ? 'gold-soft' : ''}" onclick="event.stopPropagation();toggleWatchedFromList('${esc(i.id)}')">${watched ? '✓ Watched' : 'Watched'}</button>
+      ${i.status === 'watchlist' ? `<button class="btn xs gold-soft" onclick="event.stopPropagation();toggleWantFromList('${esc(i.id)}')">✓ Want</button>` : watched ? '' : `<button class="btn xs primary" onclick="event.stopPropagation();toggleWantFromList('${esc(i.id)}')">+ Want</button>`}
+    </div></div>`;
 }
 function listCardHtml(l, full) {
   const p = listProgress(l);
