@@ -1454,6 +1454,16 @@
 .ch-me{color:#38bdf8}.ch-meg{color:#f472b6}.ch-duo{color:#2ee6a8}
 .list-colhead .ch-actions{min-width:86px;text-align:center}
 @media(max-width:760px){.list-colhead .ch-meg,.list-colhead .ch-duo,.list-colhead .ch-num{display:none}}
+
+/* v6.5 aligned list grid */
+.list-row,.list-colhead{display:grid;grid-template-columns:40px 54px 38px minmax(0,1fr) 84px 84px 76px 96px;gap:12px;align-items:center}
+.list-colhead>*{text-align:center;min-width:0}
+.list-colhead .ch-title{text-align:left}
+.list-check{justify-self:center}
+.rate-box{width:100%;box-sizing:border-box}
+.list-actions{width:100%}
+.list-actions .btn{width:100%}
+@media(max-width:820px){.list-row,.list-colhead{grid-template-columns:40px 54px minmax(0,1fr) 72px 88px}.list-num,.rate-meg,.rate-duo,.list-colhead .ch-num,.list-colhead .ch-meg,.list-colhead .ch-duo{display:none}}
 </style>
 </head>
 <body>
@@ -1676,12 +1686,12 @@
 
 <script>
 // =====================================================================
-// REGGIE'S TRACKER v6.4: movies, TV Shows and anime.
+// REGGIE'S TRACKER v6.5: movies, TV Shows and anime.
 // Single drop-in HTML file. 100% compatible with existing localStorage,
 // Firebase Realtime Database (reggie_tracker), and Marvel tracker sync.
 // =====================================================================
 
-const APP_VERSION = '6.4';
+const APP_VERSION = '6.5';
 const APP_UPDATES = [
   { version: '6.1', date: 'Jan 1, 2027', title: 'Themed Sleek Lists', changes: [
     "All Marvel Movies gets a Marvel red gradient header, red-to-gold progress bar, gold rating badges and status colors. Date Night With Bubba gets warm gold. Names sit on one clean line with the count in a pill."
