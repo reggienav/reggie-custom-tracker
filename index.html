@@ -520,8 +520,10 @@
   .rows { display: flex; flex-direction: column; gap: 10px; }
   .continue-wrap { margin: 2px 0 14px; }
   .continue-head { font-weight: 800; font-size: 14px; margin: 0 2px 8px; }
-  .continue-row { display: flex; gap: 10px; overflow-x: auto; padding: 2px 2px 8px; scrollbar-width: thin; }
-  .continue-card { flex: 0 0 132px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px; cursor: pointer; }
+  .continue-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; padding: 2px 2px 8px; }
+  @media (max-width: 480px) { .continue-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } }
+  @media (min-width: 1000px) { .continue-row { grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); } }
+  .continue-card { min-width: 0; width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px; cursor: pointer; }
   .continue-card:hover { border-color: var(--line-strong); }
   .continue-card .poster { width: 100%; border-radius: 8px; box-shadow: none; }
   .continue-card .poster::after { display: none; }
@@ -1611,13 +1613,17 @@
 
 <script>
 // =====================================================================
-// REGGIE'S TRACKER v5.5: movies, TV Shows and anime.
+// REGGIE'S TRACKER v5.6: movies, TV Shows and anime.
 // Single drop-in HTML file. 100% compatible with existing localStorage,
 // Firebase Realtime Database (reggie_tracker), and Marvel tracker sync.
 // =====================================================================
 
-const APP_VERSION = '5.5';
+const APP_VERSION = '5.6';
 const APP_UPDATES = [
+  { version: '5.6', date: 'Jan 1, 2027', title: 'Continue Watching Grid', changes: [
+    "Continue Watching is now a grid that stacks in rows instead of one giant sideways row, on both the Watching tab and Home.",
+    "Cards stay a normal poster size on wide screens too, so everything is visible at a glance with no sideways scrolling."
+  ] },
   { version: '5.5', date: 'Dec 30, 2026', title: 'Compact Home Cards, Tighter Spacing', changes: [
     "Set A Goal and Backup Reminder are now slim one-row banners — icon, short text, and button side by side — instead of giant full-width blocks.",
     "Home spacing tightened throughout, so Continue Watching and For You Picks sit higher on the screen with less empty padding.",
@@ -7904,7 +7910,7 @@ function renderHome() {
     </div>`,
     goal: goal,
     backup: typeof backupNudgeHtml === 'function' ? backupNudgeHtml() : '',
-    continue: cont.length ? `<h2 class="row-head">▶ Continue Watching</h2><div class="scroller">${cont.map(i => homeCard(i)).join('')}</div>` : '',
+    continue: cont.length ? `<h2 class="row-head">▶ Continue Watching</h2><div class="continue-row">${cont.map(i => homeCard(i)).join('')}</div>` : '',
     dropping: week.length ? `<h2 class="row-head">📅 Dropping This Week</h2><div class="rows">${week.map(x => `<div class="row watching-row"><div class="poster" onclick="openDetail('${esc(x.i.id)}')">${posterImg(x.i, true)}</div><div class="row-body"><div class="row-top"><div class="row-title" onclick="openDetail('${esc(x.i.id)}')">${esc(x.i.title)}</div><span class="up-date">${esc(fmtDateNice(x.date, true))}</span></div><div class="row-meta"><span class="meta-pill release">${esc(x.label)}</span></div></div></div>`).join('')}</div>` : '',
     favorites: fav,
     lists: `<h2 class="row-head">Your Lists</h2>${listsPrev}`,
